@@ -946,16 +946,20 @@ async function fromMht(buf,base){
   const pages=[];let nImg=0;
   for(const h of htmls){
     const doc=new DOMParser().parseFromString(h,'text/html'),docTitle=(doc.title||'').trim();
+    /* OneNote: every page is a top-level <div style="...border-width:100%"> placed one after another */
+    const onp=[...doc.body.querySelectorAll('div')].filter(el=>/border-width:\s*100%/i.test(el.getAttribute('style')||'')&&!el.parentElement.closest('[data-onp]'));
+    onp.forEach(el=>el.setAttribute('data-onp','1'));
+    [...doc.body.querySelectorAll('p,div')].forEach(el=>{if(/^(使用 OneNote 建立。|Created with OneNote\.?|以 OneNote 建立。?)$/i.test(el.textContent.trim())&&!el.querySelector('img'))el.remove()});
     for(const im of [...doc.querySelectorAll('img')]){const src=im.getAttribute('src')||'',d=imgs[src]||imgs[key(src)];
-      const u=d?await fitData(d):'';if(u){im.setAttribute('src',u);['width','height','style','v:shapes','alt'].forEach(a=>im.removeAttribute(a));nImg++}else im.remove()}
+      if(d)status(`讀取 OneNote 圖片 ${nImg+1}…`);const u=d?await fitData(d):'';if(u){im.setAttribute('src',u);['width','height','style','v:shapes','alt'].forEach(a=>im.removeAttribute(a));nImg++}else im.remove()}
     doc.querySelectorAll('[style]').forEach(el=>{const st=el.style;['position','left','top','right','bottom','z-index','float'].forEach(k=>st.removeProperty(k));if(!/^(TABLE|TD|TH|COL)$/.test(el.tagName)){['width','height','min-height','min-width'].forEach(k=>st.removeProperty(k))}el.setAttribute('style',st.cssText);if(!st.cssText)el.removeAttribute('style')});
-    const chunks=doc.body.innerHTML.split(/(?=<(?:br|p|div|h\d)\b[^>]*(?:page-break-before:\s*always|break-before:\s*page))/i).filter(c=>c.replace(/<[^>]+>|&nbsp;|\s/g,'')||/<img/i.test(c));
+    const chunks=onp.length>1?onp.map(el=>{el.removeAttribute('data-onp');return el.outerHTML}):doc.body.innerHTML.split(/(?=<(?:br|p|div|h\d)\b[^>]*(?:page-break-before:\s*always|break-before:\s*page))/i).filter(c=>c.replace(/<[^>]+>|&nbsp;|\s/g,'')||/<img/i.test(c));
     for(const c of chunks){const d=new DOMParser().parseFromString(c,'text/html').body;let title='';d.querySelectorAll('br[style*="break-before"]').forEach(x=>x.remove());
       const blocks=()=>[...d.querySelectorAll('p,div,h1,h2,h3,h4,td,span')].filter(el=>!el.querySelector('p,div,h1,h2,h3,h4,table,img')&&el.textContent.trim());
       const first=blocks()[0];if(first&&first.textContent.trim().length<=120){title=first.textContent.trim();first.remove()}
       let created=0;for(let k=0;k<2;k++){const nb_=blocks()[0];if(!nb_)break;const t=nb_.textContent.trim();
-        if(t.length<=40&&/\d/.test(t)&&/(\d{4}\s*年|\d{1,2}\s*月|\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4}|\d{1,2}:\d{2}|上午|下午|AM|PM|星期|週)/i.test(t)){const m=/(\d{4})\s*[年\/.-]\s*(\d{1,2})\s*[月\/.-]\s*(\d{1,2})/.exec(t);if(m&&!created)created=new Date(+m[1],+m[2]-1,+m[3]).getTime()||0;const tm=/(上午|下午|AM|PM)?\s*(\d{1,2}):(\d{2})\s*(AM|PM)?/i.exec(t);if(tm&&created&&!m){let hh=+tm[2];const ap=(tm[1]||tm[4]||'').toUpperCase();if((ap==='下午'||ap==='PM')&&hh<12)hh+=12;if((ap==='上午'||ap==='AM')&&hh===12)hh=0;created+=hh*3600000+tm[3]*60000}nb_.remove()}else break}
-      pages.push({title:title||docTitle||base,html:d.innerHTML,created})}
+        if(t.length<=40&&/\d/.test(t)&&/(\d{4}\s*年|\d{1,2}\s*月|\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4}|\d{1,2}:\d{2}|上午|下午|晚上|中午|凌晨|早上|傍晚|AM|PM|星期|週)/i.test(t)){const m=/(\d{4})\s*[年\/.-]\s*(\d{1,2})\s*[月\/.-]\s*(\d{1,2})/.exec(t);if(m&&!created)created=new Date(+m[1],+m[2]-1,+m[3]).getTime()||0;const tm=/(上午|下午|晚上|中午|凌晨|早上|傍晚|AM|PM)?\s*(\d{1,2}):(\d{2})\s*(AM|PM)?/i.exec(t);if(tm&&created&&!m){let hh=+tm[2];const ap=(tm[1]||tm[4]||'').toUpperCase();if(/^(下午|晚上|傍晚|PM)$/.test(ap)&&hh<12)hh+=12;if(ap==='中午'&&hh<11)hh+=12;if((ap==='上午'||ap==='AM')&&hh===12)hh=0;created+=hh*3600000+tm[3]*60000}nb_.remove()}else break}
+      [...d.querySelectorAll('div')].reverse().forEach(x=>{if(!x.textContent.replace(/\u00a0/g,'').trim()&&!x.querySelector('img,table,hr,br'))x.remove()});pages.push({title:title||docTitle||base,html:d.innerHTML,created})}
   }
   status('');if(!pages.length)throw new Error('這個檔案裡沒有找到頁面內容');return {pages,nImg};
 }
@@ -975,7 +979,7 @@ function importFiles(files){
       if(ext==='mht'||ext==='mhtml'){if(!editable){toast('排版元件沒有載入，暫時不能匯入頁面');return}const {pages,nImg}=await fromMht(r.result,base);
         return dialog('匯入 OneNote 檔',`<p>「${esc(f.name)}」裡找到 ${pages.length} 頁${nImg?`、${nImg} 張圖片`:''}。</p><p>會放進新的分區「${esc(base.slice(0,40))}」。</p>`,[['取消'],['匯入','pri',()=>{
           if(!ui.nb){const n=mkNb('OneNote 匯入');ui.nb=n.id}const sec=mkSec(ui.nb,base.slice(0,40)||'OneNote 匯入');let firstP=null;
-          pages.forEach(pg=>{const pp=mkPage(sec.id,{title:pg.title.slice(0,200),html:clean(pg.html),...(pg.created?{created:pg.created}:{})});firstP=firstP||pp});
+          pages.forEach(pg=>{const pp=mkPage(sec.id,{title:pg.title.slice(0,200),html:clean(pg.html),...(pg.created?{created:pg.created,updated:pg.created}:{})});firstP=firstP||pp});
           view.mode='sec';ui.sec=sec.id;ui.page=firstP&&firstP.id;ui.exp=ui.exp||{};ui.exp[ui.nb]=true;render(true);pane('edit');toast(`已匯入 ${pages.length} 頁到「${sec.name}」`)}]])}
       if(!editable){toast('排版元件沒有載入，暫時不能匯入頁面');return}
       let title=base,html;const t=bin?'':String(r.result);
