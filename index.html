@@ -50,6 +50,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .nb{display:flex;align-items:center;gap:10px;padding:0 2px 0 10px;min-height:44px;border-radius:8px;cursor:pointer}
 .nb:hover{background:color-mix(in srgb,var(--navink) 7%,transparent)}.nb.on{background:color-mix(in srgb,var(--navink) 15%,transparent)}
 .sw{width:12px;height:20px;border-radius:3px;flex:none}
+.swb{flex:none;display:grid;place-items:center;min-width:26px;min-height:30px;margin:-5px -4px;padding:0;border:0;border-radius:6px;background:none;cursor:pointer}.swb:hover{background:rgba(255,255,255,.14)}.swb:focus-visible{outline:2px solid var(--acc)}
 .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ib{width:36px;height:36px;display:grid;place-items:center;border:0;background:none;border-radius:8px;opacity:.75;flex:none;padding:0}
 .ib:hover{opacity:1;background:rgba(128,128,128,.2)}
@@ -497,9 +498,9 @@ function renderNav(){
   $('#sorthint').hidden=!sm;$('#sortbtn').setAttribute('aria-pressed',sm);
   const car=(id,has,o,lbl)=>`<button class="ib car${o?' op':''}${has?'':' no'}" data-tog="${esc(id)}" aria-label="${o?'收合':'展開'}${esc(lbl)}" aria-expanded="${o}">${CARET}</button>`;
   $('#nbs').innerHTML=nbs().map(n=>{const ss=secsOf(n.id),o=op(n.id);
-    return `<div class="nb${n.id===ui.nb&&inSec&&!ss.length?' on':''}" data-nb="${esc(n.id)}">${car(n.id,ss.length,o,n.name)}<span class="sw" style="background:${esc(n.color)}"></span><span class="nm">${esc(n.name)}</span>${sm?hd(n.id,n.name):`<button class="ib" data-nbmenu="${esc(n.id)}" aria-label="筆記本選項">${DOTS}</button>`}</div>`+
+    return `<div class="nb${n.id===ui.nb&&inSec&&!ss.length?' on':''}" data-nb="${esc(n.id)}">${car(n.id,ss.length,o,n.name)}<button class="swb" data-col="${esc(n.id)}" data-pop="col" aria-label="變更「${esc(n.name)}」的顏色" title="變更顏色"><span class="sw" style="background:${esc(n.color)}"></span></button><span class="nm">${esc(n.name)}</span>${sm?hd(n.id,n.name):`<button class="ib" data-nbmenu="${esc(n.id)}" aria-label="筆記本選項">${DOTS}</button>`}</div>`+
     (o&&ss.length?`<div class="tw">${ss.map(s=>{const ps=pagesOf(s.id),so=op(s.id);
-      return `<div class="sc${s.id===ui.sec&&inSec?' on':''}${s.id===flySec?' fly':''}" data-sec="${esc(s.id)}">${car(s.id,ps.length,so,s.name)}<span class="dot" style="background:${esc(s.color)}"></span><span class="nm">${esc(s.name)}</span>${sm?hd(s.id,s.name):`<span class="ct">${ps.length}</span>`}</div>`+
+      return `<div class="sc${s.id===ui.sec&&inSec?' on':''}${s.id===flySec?' fly':''}" data-sec="${esc(s.id)}">${car(s.id,ps.length,so,s.name)}<button class="swb" data-col="${esc(s.id)}" data-pop="col" aria-label="變更「${esc(s.name)}」的顏色" title="變更顏色"><span class="dot" style="background:${esc(s.color)}"></span></button><span class="nm">${esc(s.name)}</span>${sm?hd(s.id,s.name):`<span class="ct">${ps.length}</span>`}</div>`+
       (so?(sm?ps:sortPg(ps)).map(p=>`<div class="tp${p.id===ui.page?' on':''}" data-page="${esc(p.id)}"><span class="nm">${esc(p.title||'未命名頁面')}</span>${hd(p.id,p.title||'未命名頁面')}</div>`).join(''):'')}).join('')}</div>`:'')}).join('')||'<p class="hint">還沒有筆記本</p>';
   const tc=tagCounts();
   $('#tagl').innerHTML=tc.map(([t,c])=>`<button class="tg${view.mode==='tag'&&view.tag===t?' on':''}" data-tag="${esc(t)}"><span class="dot" style="background:${tagColor(t)}"></span>${esc(t)}<span class="ct">${c}</span></button>`).join('')||'<p class="hint">在頁面標題下方加上標籤，這裡就會列出。</p>';
@@ -1053,9 +1054,10 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('#menu'))$('#menu').hidden=true;
   if(!e.target.closest('#pop,[data-pop]'))$('#pop').hidden=true;
   if(e.target.closest('[data-drag]'))return;
-  const t=e.target.closest('[data-tog],[data-nbmenu],[data-secmenu],[data-pgmenu],[data-rmtag],[data-act],[data-nb],[data-sec],[data-page],[data-tag]');
+  const t=e.target.closest('[data-col],[data-tog],[data-nbmenu],[data-secmenu],[data-pgmenu],[data-rmtag],[data-act],[data-nb],[data-sec],[data-page],[data-tag]');
   if(!t||t.closest('#dlg'))return;const d=t.dataset;
   if(d.tog){e.stopPropagation();const ex=ui.exp=ui.exp||{},id=d.tog,cur=ex[id]??(id===ui.nb||id===ui.sec);ex[id]=!cur;renderNav();try{localStorage.setItem('mynb.ui',JSON.stringify(ui))}catch(e){}return}
+  if(d.col){e.stopPropagation();const it=S[d.col];if(it)openPop(t,`<div class="palh">${esc(it.kind==='nb'?'筆記本':'分區')}「${esc(it.name)}」的顏色</div>`+palHTML(it.color),p=>bindPal(p,c=>{if(!c||!S[it.id])return;put({...S[it.id],color:c});$('#pop').hidden=true;render()}));return}
   if(d.nbmenu){e.stopPropagation();S[d.nbmenu]&&nbMenu(t,S[d.nbmenu]);return}
   if(d.secmenu){e.stopPropagation();S[d.secmenu]&&secMenu(t,S[d.secmenu]);return}
   if(d.pgmenu){e.stopPropagation();S[d.pgmenu]&&pgMenu(t,S[d.pgmenu]);return}
@@ -1094,7 +1096,7 @@ let lp=null,noClick=0;const idOf=el=>el.dataset.nb||el.dataset.sec||el.dataset.p
 function lpCancel(){if(!lp)return;clearTimeout(lp.t);lp.row.classList.remove('dragging','lifted');clrDrop();lp=null}
 function lpStart(e,cfg){
   if(drag||lp||e.button>0||sortMode)return;if((cfg.box==='#list'&&sel)||(cfg.box!=='#nav'&&cfg.box!=='#fly'&&view.mode!=='sec'))return;
-  if(e.target.closest('[data-pgmenu],[data-nbmenu],[data-secmenu],[data-tog],[data-drag],[data-act],input,textarea,select,a'))return;
+  if(e.target.closest('[data-col],[data-pgmenu],[data-nbmenu],[data-secmenu],[data-tog],[data-drag],[data-act],input,textarea,select,a'))return;
   const row=e.target.closest(cfg.sel);if(!row||!$(cfg.box).contains(row))return;const it=S[idOf(row)];if(!it)return;
   const kind=cfg.sel.split(',').find(x=>row.matches(x));
   lp={cfg,row,it,kind,x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,tgt:null,after:false,
