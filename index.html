@@ -165,6 +165,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:var(--accink,#fff)}
 .btn.danger{background:#c8372d;border-color:#c8372d;color:#fff}
 .btn.sm{min-height:36px;padding:0 10px;font-size:14px}
+.selbar{position:sticky;top:57px;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;background:color-mix(in srgb,var(--acc) 10%,var(--list));border-bottom:1px solid var(--line);font-size:14px}
+.selbar .sp{flex:1;min-width:4px}.selbar .r2{flex-basis:100%;display:flex;gap:6px}.selbar .r2 .btn{flex:1;justify-content:center}.selbar .btn:disabled{opacity:.45;cursor:default}.selbar b{font-weight:600}
+.selm .pg{padding-left:46px}.selm .pg [data-pgmenu]{display:none}
+.ck{position:absolute;left:14px;top:12px;width:20px;height:20px;border:2px solid var(--mute);border-radius:5px;background:var(--paper);display:grid;place-items:center}
+.ck svg{width:14px;height:14px;stroke:#fff;stroke-width:3;opacity:0}
+.pg.sel{background:color-mix(in srgb,var(--acc) 12%,transparent)}.pg.sel .ck{background:var(--acc);border-color:var(--acc)}.pg.sel .ck svg{opacity:1}
 dialog{border:0;border-radius:12px;padding:0;width:min(460px,calc(100vw - 32px));background:var(--paper);color:var(--ink);box-shadow:0 20px 50px rgba(0,0,0,.3)}
 dialog::backdrop{background:rgba(10,15,25,.45)}
 .dh{padding:18px 20px 0;font-size:18px;font-weight:700}
@@ -347,7 +353,7 @@ const editable=!!window.DOMPurify;
 /* 把 Azure 註冊得到的「應用程式 (用戶端) 識別碼」貼在這裡，所有裝置就不用各自輸入 */
 const CLIENT_ID='734e3b36-fde0-489b-b3c9-e23a8b438a2b';
 let S={}, prefs=defPrefs(), mode='local', loaded=true, localOnly=[];
-let sortMode=false,drag=null,flySec=null;const TC={};
+let sel=null,selCtx='',sortMode=false,drag=null,flySec=null;const TC={};
 let ui={nb:null,sec:null,page:null}, view={mode:'sec',tag:null,q:''}, shown=null, saveT=null, rng=null;
 try{Object.assign(ui,JSON.parse(localStorage.getItem('mynb.ui')||'{}'))}catch(e){}
 
@@ -537,8 +543,13 @@ function renderList(){
   else if(view.mode==='tag'){ps=sortPg(list('page').filter(p=>(p.tags||[]).includes(view.tag)),byUpd);head=`${ps.length} 頁`}
   else{const k=view.q.toLowerCase();ps=sortPg(list('page').filter(p=>((p.title||'')+' '+(p.sub||'')+' '+(p.text||'')+' '+(p.tags||[]).join(' ')).toLowerCase().includes(k)),byUpd);head=`找到 ${ps.length} 頁`}
   const sn=p=>(p.text||'').replace(/\s+/g,' ').trim().slice(0,90);
-  $('#list').innerHTML=`<div class="lh"><b>${esc(head)}</b><span class="lha">${sortBtn()}${view.mode==='sec'&&ui.sec?`<button class="btn sm" data-act="newpage">${PLUS}新增頁面</button>`:''}</span></div>`+
-    (ps.map(p=>{const im=firstRef(p.html),tu=im&&thumb(p);return `<div class="pg${p.id===ui.page?' on':''}${im?' hasimg':''}" data-page="${esc(p.id)}" style="--c:${esc(S[p.sec]?.color||'#888')}"><div class="pt">${esc(p.title||'未命名頁面')}</div>${p.sub?`<div class="psub">${esc(p.sub)}</div>`:''}${im?`<img class="thumb" alt=""${tu?` src="${tu}"`:''}>`:''}${view.mode!=='sec'?`<div class="pd">${esc(pathOf(p))}</div>`:''}<div class="ps">${esc(sn(p))}</div><div class="pd">${esc(fmtD(p.updated))}${(p.tags||[]).slice(0,3).map(t=>`<span class="mini" style="--c:${tagColor(t)}">${esc(t)}</span>`).join('')}</div><button class="ib" data-pgmenu="${esc(p.id)}" aria-label="頁面選項">${DOTS}</button></div>`}).join('')
+  const ctx=view.mode+'|'+ui.sec+'|'+view.tag+'|'+view.q;if(sel&&ctx!==selCtx)sel=null;
+  if(sel)[...sel].forEach(id=>{if(!ps.some(p=>p.id===id))sel.delete(id)});
+  const nSel=sel?sel.size:0,dis=nSel?'':' disabled';
+  const bar=sel?`<div class="selbar"><button class="btn sm" data-act="selall">${ps.length&&nSel===ps.length?'取消全選':'全選'}</button><b>已選 ${nSel} 頁</b><span class="sp"></span><button class="btn sm pri" data-act="seldone">完成</button><div class="r2"><button class="btn sm" data-act="selcopy"${dis}>複製到…</button><button class="btn sm" data-act="selmove"${dis}>移動到…</button><button class="btn sm" data-act="seldel"${dis}>刪除</button></div></div>`:'';
+  $('#list').classList.toggle('selm',!!sel);
+  $('#list').innerHTML=`<div class="lh"><b>${esc(head)}</b><span class="lha">${ps.length&&!sel?`<button class="ib" data-act="selmode" aria-label="選取多頁" title="選取多頁（全選、複製、移動）"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></button>`:''}${sortBtn()}${view.mode==='sec'&&ui.sec?`<button class="btn sm" data-act="newpage">${PLUS}新增頁面</button>`:''}</span></div>`+bar+
+    (ps.map(p=>{const im=firstRef(p.html),tu=im&&thumb(p),on=sel&&sel.has(p.id);return `<div class="pg${p.id===ui.page&&!sel?' on':''}${on?' sel':''}${im?' hasimg':''}" data-page="${esc(p.id)}" style="--c:${esc(S[p.sec]?.color||'#888')}"${sel?` role="checkbox" aria-checked="${on?'true':'false'}"`:''}>${sel?'<span class="ck" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>':''}<div class="pt">${esc(p.title||'未命名頁面')}</div>${p.sub?`<div class="psub">${esc(p.sub)}</div>`:''}${im?`<img class="thumb" alt=""${tu?` src="${tu}"`:''}>`:''}${view.mode!=='sec'?`<div class="pd">${esc(pathOf(p))}</div>`:''}<div class="ps">${esc(sn(p))}</div><div class="pd">${esc(fmtD(p.updated))}${(p.tags||[]).slice(0,3).map(t=>`<span class="mini" style="--c:${tagColor(t)}">${esc(t)}</span>`).join('')}</div><button class="ib" data-pgmenu="${esc(p.id)}" aria-label="頁面選項">${DOTS}</button></div>`}).join('')
     ||`<p class="hint" style="padding:12px 6px">${view.mode==='sec'?(ui.sec?'這個分區還沒有頁面。':ui.nb?'先建立一個分區。':''):'沒有符合的頁面。'}</p>`);
 }
 const ART=`<svg viewBox="0 0 240 170" style="width:220px;height:auto;stroke:none" aria-hidden="true"><ellipse cx="124" cy="158" rx="92" ry="8" fill="var(--line)"/><rect x="200" y="30" width="22" height="28" rx="5" fill="#e8684a"/><rect x="200" y="62" width="22" height="28" rx="5" fill="#ef9f27"/><rect x="200" y="94" width="22" height="28" rx="5" fill="#3b82cc"/><rect x="40" y="16" width="170" height="134" rx="8" fill="var(--paper)" stroke="var(--line)" stroke-width="2"/><rect x="26" y="12" width="28" height="142" rx="6" fill="var(--nav)"/>${[32,52,72,92,112,132].map(y=>`<circle cx="54" cy="${y}" r="4" fill="var(--bg)" stroke="var(--mute)" stroke-width="1.5"/>`).join('')}<rect x="72" y="32" width="84" height="9" rx="4" fill="var(--ink)" opacity=".85"/>${[62,82,102,122].map(y=>`<rect x="72" y="${y}" width="${y===102?70:114}" height="2" fill="var(--rule)"/>`).join('')}<rect x="72" y="49" width="11" height="11" rx="2.5" fill="#ee6a4c"/><path d="m74.5 54.5 2.2 2.2 4-4.4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="89" y="52" width="64" height="5" rx="2.5" fill="var(--mute)" opacity=".5"/><rect x="72" y="70" width="40" height="5" rx="2.5" fill="var(--mute)" opacity=".5"/><rect x="72" y="90" width="90" height="5" rx="2.5" fill="var(--mute)" opacity=".5"/><rect x="150" y="128" width="46" height="14" rx="7" fill="#ffe3d6"/><rect x="158" y="133" width="30" height="4" rx="2" fill="#a8371b" opacity=".7"/></svg>`;
@@ -740,6 +751,18 @@ function recolor(it){
 function nbMenu(el,n){openMenu(el,[['重新命名',()=>ask('重新命名筆記本','名稱',n.name,v=>{put({...S[n.id],name:v});render()})],['變更顏色',()=>recolor(n)],['匯出這本 (.json)',()=>saveBackup(`${fileName(n.name)}.json`,nbItems(n.id))],['刪除筆記本',()=>{const its=nbItems(n.id),np=its.filter(i=>i.kind==='page').length;dialog('刪除筆記本',`<p>確定刪除「${esc(n.name)}」？裡面的 ${np} 頁也會一起刪除。</p>`,[['取消'],['刪除','danger',()=>removeItems(its,`已刪除筆記本「${n.name}」`)]])},'danger']])}
 function secMenu(el,s){openMenu(el,[['重新命名',()=>ask('重新命名分區','名稱',s.name,v=>{put({...S[s.id],name:v});render()})],['變更顏色',()=>recolor(s)],['移到其他筆記本',()=>moveSec(s)],['刪除分區',()=>{const ps=pagesOf(s.id),its=[s,...ps];dialog('刪除分區',`<p>確定刪除「${esc(s.name)}」與其中 ${ps.length} 頁？</p>`,[['取消'],['刪除','danger',()=>removeItems(its,`已刪除分區「${s.name}」`)]])},'danger']])}
 function pgMenu(el,p){openMenu(el,[['移動到…',()=>movePage(p)],['建立副本',()=>{saveNow();p=S[p.id];run('複製',async()=>{await ensureImgs(p.html);const c=mkPage(p.sec,{...p,id:undefined,th:undefined,thid:undefined,html:dupImgsHtml(p.html),title:(p.title||'未命名頁面')+'（副本）',order:(p.order||0)+.001,created:Date.now(),updated:Date.now()});ui.page=c.id;render(true)})}],['匯出 HTML',()=>expPage(p,'html')],['匯出 Markdown',()=>expPage(p,'md')],['刪除頁面',()=>removeItems([p],`已刪除「${p.title||'未命名頁面'}」`),'danger']])}
+const selPages=()=>[...document.querySelectorAll('#list .pg[data-page]')].map(e=>S[e.dataset.page]).filter(p=>p&&sel&&sel.has(p.id));
+function selAll(){const ids=[...document.querySelectorAll('#list .pg[data-page]')].map(e=>e.dataset.page);if(sel.size===ids.length)sel.clear();else ids.forEach(id=>sel.add(id));renderList()}
+function secOpts(cur){return nbs().map(n=>`<optgroup label="${esc(n.name)}">${secsOf(n.id).map(s=>`<option value="${esc(s.id)}"${s.id===cur?' selected':''}>${esc(s.name)}</option>`).join('')}</optgroup>`).join('')}
+function selTo(copy){
+  const ps=selPages();if(!ps.length)return;
+  dialog(copy?`複製 ${ps.length} 頁`:`移動 ${ps.length} 頁`,`<label class="fld">${copy?'複製到分區':'移到分區'}<select id="mv">${secOpts(ui.sec)}</select></label>`,[['取消'],[copy?'複製':'移動','pri',()=>{const sid=$('#mv').value;if(!S[sid])return;
+    if(copy)run('複製',async()=>{saveNow();let c=null;for(const [i,p0] of ps.entries()){status(`複製中 ${i+1}/${ps.length}…`);const p=S[p0.id];if(!p)continue;await ensureImgs(p.html);
+        c=mkPage(sid,{...p,id:undefined,th:undefined,thid:undefined,html:dupImgsHtml(p.html),title:(p.title||'未命名頁面')+(sid===p.sec?'（副本）':''),order:ord(),created:p.created,updated:Date.now()})}
+      sel=null;ui.nb=S[sid].nb;ui.sec=sid;view.mode='sec';$('#q').value='';if(c)ui.page=c.id;render(true);toast(`已複製 ${ps.length} 頁到「${S[sid].name}」`)});
+    else{saveNow();ps.forEach(p=>{if(S[p.id]&&S[p.id].sec!==sid)upd(S[p.id],{sec:sid,order:ord()})});sel=null;ui.nb=S[sid].nb;ui.sec=sid;view.mode='sec';$('#q').value='';render(true);toast(`已移動 ${ps.length} 頁到「${S[sid].name}」`)}}]]);
+}
+function selDel(){const ps=selPages();if(!ps.length)return;dialog('刪除頁面',`<p>確定刪除選取的 ${ps.length} 頁？</p>`,[['取消'],['刪除','danger',()=>{sel=null;removeItems(ps,`已刪除 ${ps.length} 頁`)}]])}
 function movePage(p){
   const opts=nbs().map(n=>`<optgroup label="${esc(n.name)}">${secsOf(n.id).map(s=>`<option value="${esc(s.id)}"${s.id===p.sec?' selected':''}>${esc(s.name)}</option>`).join('')}</optgroup>`).join('');
   dialog('移動頁面',`<label class="fld">移到分區<select id="mv">${opts}</select></label>`,[['取消'],['移動','pri',()=>{const sid=$('#mv').value;if(!S[sid])return;upd(S[p.id],{sec:sid,order:Date.now()});ui.nb=S[sid].nb;ui.sec=sid;ui.page=p.id;render(true)}]]);
@@ -1037,11 +1060,12 @@ document.addEventListener('click',e=>{
   if(d.rmtag!==undefined){const p=S[ui.page];if(p){upd(p,{tags:(p.tags||[]).filter(x=>x!==d.rmtag)});renderTags();renderNav();renderList()}return}
   if(d.act==='psort'){psortMenu(t);return}
   if(d.act==='flyclose'){flySec=null;renderFly();renderNav();return}
-  if(d.act){({newnb:newNb,newsec:newSec,newpage:newPage,sample,import:()=>$('#file').click(),exitview:()=>{view.mode='sec';$('#q').value='';render();pane('list')},login,logout,syncnow:()=>{if(mode==='od'){saveNow();pull(true)}},uplocal:()=>{const its=localOnly;localOnly=[];its.forEach(i=>put(norm(i)||i));try{localStorage.removeItem('mynb.local')}catch(e){}render(true);toast(`已放進帳號：${its.length} 筆`)}})[d.act]?.();return}
+  if(d.act){({newnb:newNb,newsec:newSec,newpage:newPage,sample,import:()=>$('#file').click(),exitview:()=>{view.mode='sec';$('#q').value='';render();pane('list')},selmode:()=>{saveNow();sel=new Set();selCtx=view.mode+'|'+ui.sec+'|'+view.tag+'|'+view.q;renderList()},seldone:()=>{sel=null;renderList()},selall:selAll,selcopy:()=>selTo(true),selmove:()=>selTo(false),seldel:selDel,login,logout,syncnow:()=>{if(mode==='od'){saveNow();pull(true)}},uplocal:()=>{const its=localOnly;localOnly=[];its.forEach(i=>put(norm(i)||i));try{localStorage.removeItem('mynb.local')}catch(e){}render(true);toast(`已放進帳號：${its.length} 筆`)}})[d.act]?.();return}
   if(d.nb){view.mode='sec';$('#q').value='';if(ui.nb!==d.nb){ui.nb=d.nb;ui.sec=null;ui.page=null}render();pane('list');return}
   if(d.sec){const s=S[d.sec];if(!s)return;view.mode='sec';$('#q').value='';ui.nb=s.nb;ui.sec=s.id;ui.page=null;
     if(isMob()&&t.closest('#nav')&&$('#app').classList.contains('navopen')){flySec=flySec===s.id?null:s.id;render();return}
     render();pane('list');return}
+  if(d.page&&sel&&t.closest('#list')){sel.has(d.page)?sel.delete(d.page):sel.add(d.page);renderList();return}
   if(d.page){const p=S[d.page];if(!p)return;saveNow();if(t.closest('#nav,#fly')){view.mode='sec';$('#q').value=''}ui.page=p.id;if(S[p.sec]){ui.sec=p.sec;ui.nb=S[p.sec].nb}render();pane('edit');return}
   if(d.tag!==undefined){view={mode:'tag',tag:d.tag,q:''};$('#q').value='';ui.page=null;render();ui.page=list('page').filter(p=>(p.tags||[]).includes(d.tag)).sort(byUpd)[0]?.id||null;render();pane('list')}
 });
