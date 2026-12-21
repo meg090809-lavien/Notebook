@@ -168,6 +168,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:var(--accink,#fff)}
 .btn.danger{background:#c8372d;border-color:#c8372d;color:#fff}
 .btn.sm{min-height:36px;padding:0 10px;font-size:14px}
+.chk{display:flex;gap:10px;align-items:flex-start;margin:10px 0;line-height:1.5;cursor:pointer}.chk input{margin:3px 0 0;width:18px;height:18px;flex:none;accent-color:var(--acc)}
 .selbar{position:sticky;top:57px;z-index:1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;background:color-mix(in srgb,var(--acc) 10%,var(--list));border-bottom:1px solid var(--line);font-size:14px}
 .selbar .sp{flex:1;min-width:4px}.selbar .r2{flex-basis:100%;display:flex;gap:6px}.selbar .r2 .btn{flex:1;justify-content:center}.selbar .btn:disabled{opacity:.45;cursor:default}.selbar b{font-weight:600}
 .selm .pg{padding-left:46px}.selm .pg [data-pgmenu]{display:none}
@@ -1022,11 +1023,26 @@ function importFiles(files){
 }
 
 /* ---------- settings ---------- */
+function applyAllDlg(){
+  const n=list('page').length;
+  dialog('套用到所有筆記',`<p>讓全部 ${n} 頁都改用「${esc(prefs.font)}」、${prefs.size}px。</p>
+    <label class="chk"><input type="checkbox" id="aaf" checked><span>字體</span></label>
+    <label class="chk"><input type="checkbox" id="aas" checked><span>字級</span></label>
+    <label class="chk"><input type="checkbox" id="aad" checked><span>也清除內文裡個別設定的字體／字級<br><span class="hint" style="margin:0">例如從 OneNote、Word 匯入的文字，或用工具列對某段文字設定過的字體。不勾選的話，這些文字會保持原樣。</span></span></label>`,
+    [['取消'],['套用','pri',()=>{const f=$('#aaf').checked,z=$('#aas').checked,deep=$('#aad').checked;if(!f&&!z)return;saveNow();
+      const old=[];list('page').forEach(p=>{const ch={};if(f&&p.font)ch.font='';if(z&&p.size)ch.size=0;
+        if(deep&&/style=|<font/i.test(p.html||'')){const d=new DOMParser().parseFromString(p.html,'text/html');
+          d.body.querySelectorAll('[style]').forEach(el=>{if(f)el.style.removeProperty('font-family');if(z)el.style.removeProperty('font-size');if(!el.getAttribute('style').trim())el.removeAttribute('style')});
+          d.body.querySelectorAll('font').forEach(el=>{if(f)el.removeAttribute('face');if(z)el.removeAttribute('size')});
+          const h=d.body.innerHTML;if(h!==p.html)ch.html=h}
+        if(Object.keys(ch).length){old.push(p);put({...p,...ch})}});
+      render(true);toast(old.length?`已套用到 ${old.length} 頁`:'所有頁面原本就是這個字體',old.length?'復原':'',()=>{old.forEach(p=>put({...p}));render(true)})}]]);
+}
 function settings(){
   let cf=[...(prefs.custom||[])];
   const draw=()=>{$('#cflist').innerHTML=cf.map((f,i)=>`<div class="cf"><span style="font-family:${esc(fam(f))}">${esc(f)}</span><button class="ib" data-rm="${i}" aria-label="移除 ${esc(f)}">×</button></div>`).join('')};
   dialog('字體設定',`<label class="fld">新頁面預設字體<select id="sfont">${fontOpts(prefs.font)}</select></label><label class="fld">預設字級<select id="ssize">${sizeOpts(prefs.size)}</select></label><p class="prev" id="sprev">今天的筆記，從一行字開始。The quick brown fox.</p><div class="fld">自訂字體<span class="hint" style="margin:0">輸入電腦上已安裝的字體名稱，例如「jf open 粉圓 2.1」、「源樣黑體」，它就會出現在所有字體選單裡。</span><div class="cfrow"><input id="cfin" placeholder="字體名稱" autocomplete="off"><button class="btn" id="cfadd" type="button">加入</button></div><div id="cflist"></div></div><p class="hint" style="margin:8px 0">每一頁也可以在標題下方單獨換字體；選取文字後用工具列的字體選單，只改那段文字。</p>`,
-    [['取消'],['儲存','pri',()=>{put({...prefs,font:$('#sfont').value,size:+$('#ssize').value,custom:cf});render(true);toast('已儲存字體設定')}]]);
+    [['取消'],['套用到所有筆記','',()=>{put({...prefs,font:$('#sfont').value,size:+$('#ssize').value,custom:cf});applyAllDlg();return false}],['儲存','pri',()=>{put({...prefs,font:$('#sfont').value,size:+$('#ssize').value,custom:cf});render(true);toast('已儲存字體設定')}]]);
   draw();
   const pv=()=>{const p=$('#sprev');p.style.fontFamily=fam($('#sfont').value);p.style.fontSize=$('#ssize').value+'px'};pv();
   $('#sfont').onchange=$('#ssize').onchange=pv;
