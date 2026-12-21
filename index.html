@@ -105,7 +105,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .hd:hover{background:color-mix(in srgb,var(--navink) 14%,transparent);opacity:1}
 .hd svg{width:18px;height:18px}
 .dragging{opacity:.45}
-.drop-b{box-shadow:inset 0 3px 0 var(--acc)}.drop-a{box-shadow:inset 0 -3px 0 var(--acc)}
+.drop-b{box-shadow:inset 0 3px 0 var(--acc)}.drop-a{box-shadow:inset 0 -3px 0 var(--acc)}.drop-l{box-shadow:inset 3px 0 0 var(--acc)}.drop-r{box-shadow:inset -3px 0 0 var(--acc)}
+.lifted{outline:2px dashed var(--acc);outline-offset:-2px}
+#nav .nb,#nav .sc,#nav .tp,.tab,.pg,.fp{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #sortbtn[aria-pressed=true]{background:color-mix(in srgb,var(--navink) 18%,transparent);opacity:1}
 .sorthint{font-size:13px;color:var(--navmute);padding:0 10px 6px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .sorthint button{border:0;background:var(--acc);color:var(--accink,#fff);border-radius:6px;min-height:32px;padding:0 12px}
@@ -1086,6 +1088,40 @@ $('#nav').addEventListener('pointermove',e=>{if(!drag)return;e.preventDefault();
   const b=el.getBoundingClientRect();drag.after=e.clientY>b.top+b.height/2;drag.tgt=el.dataset.nb||el.dataset.sec||el.dataset.page;el.classList.add(drag.after?'drop-a':'drop-b')});
 const endDrag=()=>{if(!drag)return;const d=drag;drag=null;clrDrop();d.row.classList.remove('dragging');if(d.tgt&&S[d.tgt])reorder(d.id,d.tgt,d.after)};
 $('#nav').addEventListener('pointerup',endDrag);$('#nav').addEventListener('pointercancel',()=>{if(drag){drag.tgt=null;endDrag()}});
+/* hold (long-press on a phone, press and hold the mouse on a computer), then drag to change the order */
+const LP=[{box:'#nav',sel:'.nb[data-nb],.sc[data-sec],.tp[data-page]',dir:'y'},{box:'#tabs',sel:'.tab[data-sec]',dir:'x'},{box:'#list',sel:'.pg[data-page]',dir:'y'},{box:'#fly',sel:'.fp[data-page]',dir:'y'}];
+let lp=null,noClick=0;const idOf=el=>el.dataset.nb||el.dataset.sec||el.dataset.page;
+function lpCancel(){if(!lp)return;clearTimeout(lp.t);lp.row.classList.remove('dragging','lifted');clrDrop();lp=null}
+function lpStart(e,cfg){
+  if(drag||lp||e.button>0||sortMode)return;if((cfg.box==='#list'&&sel)||(cfg.box!=='#nav'&&cfg.box!=='#fly'&&view.mode!=='sec'))return;
+  if(e.target.closest('[data-pgmenu],[data-nbmenu],[data-secmenu],[data-tog],[data-drag],[data-act],input,textarea,select,a'))return;
+  const row=e.target.closest(cfg.sel);if(!row||!$(cfg.box).contains(row))return;const it=S[idOf(row)];if(!it)return;
+  const kind=cfg.sel.split(',').find(x=>row.matches(x));
+  lp={cfg,row,it,kind,x:e.clientX,y:e.clientY,pid:e.pointerId,on:false,tgt:null,after:false,
+    t:setTimeout(()=>{if(!lp)return;lp.on=true;row.classList.add('dragging','lifted');try{navigator.vibrate&&navigator.vibrate(15)}catch(x){}try{row.setPointerCapture(lp.pid)}catch(x){}getSelection().removeAllRanges()},e.pointerType==='mouse'?350:450)};
+}
+function lpMove(e){
+  if(!lp||e.pointerId!==lp.pid)return;
+  if(!lp.on){if(Math.hypot(e.clientX-lp.x,e.clientY-lp.y)>8)lpCancel();return}
+  e.preventDefault();clrDrop();const c=lp.cfg,box=$(c.box),r=box.getBoundingClientRect();
+  if(c.dir==='y'){if(e.clientY<r.top+40)box.scrollTop-=10;else if(e.clientY>r.bottom-40)box.scrollTop+=10}else{if(e.clientX<r.left+40)box.scrollLeft-=10;else if(e.clientX>r.right-40)box.scrollLeft+=10}
+  const el=document.elementFromPoint(e.clientX,e.clientY)?.closest(lp.kind);lp.tgt=null;if(!el||el===lp.row||!box.contains(el))return;
+  const b=el.getBoundingClientRect();lp.after=c.dir==='y'?e.clientY>b.top+b.height/2:e.clientX>b.left+b.width/2;lp.tgt=idOf(el);
+  el.classList.add(c.dir==='y'?(lp.after?'drop-a':'drop-b'):(lp.after?'drop-r':'drop-l'));
+}
+function lpEnd(){
+  if(!lp)return;const d=lp;lpCancel();if(!d.on)return;noClick=Date.now();
+  if(!d.tgt||!S[d.tgt]||S[d.tgt].kind!==d.it.kind)return;
+  if(d.it.kind==='page'&&(ui.psort||'def')!=='def'){ui.psort='def';try{localStorage.setItem('mynb.ui',JSON.stringify(ui))}catch(x){}toast('頁面排序已改成「預設順序」，照你拖曳的順序排列')}
+  saveNow();reorder(d.it.id,d.tgt,d.after);
+}
+LP.forEach(c=>$(c.box).addEventListener('pointerdown',e=>lpStart(e,c)));
+addEventListener('pointermove',lpMove,{passive:false});addEventListener('pointerup',lpEnd);
+addEventListener('pointercancel',()=>{if(lp&&lp.on){lp.tgt=null;lpEnd()}else lpCancel()});
+addEventListener('touchmove',e=>{if(lp&&lp.on&&e.cancelable)e.preventDefault()},{passive:false});
+addEventListener('click',e=>{if(noClick&&Date.now()-noClick<300){noClick=0;e.stopPropagation();e.preventDefault()}},true);
+addEventListener('contextmenu',e=>{if(lp)e.preventDefault()});
+addEventListener('scroll',()=>{if(lp&&!lp.on)lpCancel()},true);
 function reorder(id,tid,after){
   const it=S[id],tg=S[tid];if(!it||!tg||it.kind!==tg.kind)return;const pk={sec:'nb',page:'sec'}[it.kind],par=pk&&tg[pk];
   const sib=list(it.kind).filter(x=>x.id!==id&&(!pk||x[pk]===par));sib.splice(sib.findIndex(x=>x.id===tid)+(after?1:0),0,it);
