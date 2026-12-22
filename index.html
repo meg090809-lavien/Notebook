@@ -96,7 +96,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 .thumb:not([src]){visibility:hidden}
 .psub{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-1px}
 #psub{width:100%;border:0;background:none;color:var(--mute);font:inherit;font-size:1.15em;line-height:1.35;outline:none;padding:6px 0 0}
-#psub::placeholder,#ptitle::placeholder{color:color-mix(in srgb,var(--mute) 60%,transparent)}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fact{display:flex;align-items:center;gap:6px;min-height:38px;padding:0 6px 0 10px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--paper) 85%,var(--bg));flex:1 1 220px;max-width:420px}
+.fact:focus-within{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 18%,transparent)}
+.fact svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--acc);stroke-width:1.8}
+.fact input{flex:1;min-width:0;border:0;background:none;font:inherit;font-size:15px;color:inherit;outline:none;height:36px}
+.fact.amt{flex:0 1 180px}.fact .cur{font-size:13px;font-weight:600;color:var(--acc)}
+.fact a{font-size:12px;color:var(--acc);text-decoration:none;padding:4px 8px;border-radius:6px;background:color-mix(in srgb,var(--acc) 12%,transparent);white-space:nowrap}
+#pplace::placeholder,#pamount::placeholder,#psub::placeholder,#ptitle::placeholder{color:color-mix(in srgb,var(--mute) 60%,transparent)}
 #body table,.pbody table{border-collapse:collapse;margin:.5em 0;max-width:100%}
 #body td,#body th,.pbody td,.pbody th{border:1px solid var(--line);padding:4px 8px;vertical-align:top}
 .pbody td,.pbody th{border-color:#ccc}
@@ -307,6 +314,10 @@ textarea{padding:10px!important;font:13px/1.4 ui-monospace,Menlo,monospace!impor
     <article id="paper">
       <input id="ptitle" placeholder="頁面標題" autocomplete="off">
       <input id="psub" placeholder="副標題（選填）" autocomplete="off">
+      <div class="facts">
+        <label class="fact"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg><input id="pplace" placeholder="地點" autocomplete="off"><a id="pmap" target="_blank" rel="noopener" title="在 Google 地圖開啟" hidden>地圖</a></label>
+        <label class="fact amt"><span class="cur">NT$</span><input id="pamount" placeholder="金額" inputmode="decimal" autocomplete="off"></label>
+      </div>
       <div class="meta">
         <span id="pdate"></span>
         <label>頁面字體<select id="pfont"></select></label>
@@ -419,7 +430,7 @@ function docOut(){const now=Date.now(),items={},t={},d={};Object.values(S).forEa
   for(const id in D)if(now-D[id]<90*864e5)d[id]=D[id];else delete D[id];
   return {app:'my-notebook',v:1,saved:now,items,t,d}}
 function mergeRemote(R){
-  if(saveT)saveNow();const items=R&&R.items||{},rt=R&&R.t||{},rd=R&&R.d||{};let ch=false,need=false;const sig=()=>shown&&S[shown]?[S[shown].html,S[shown].title,S[shown].sub||''].join('\u0001'):'',old=sig();
+  if(saveT)saveNow();const items=R&&R.items||{},rt=R&&R.t||{},rd=R&&R.d||{};let ch=false,need=false;const sig=()=>shown&&S[shown]?[S[shown].html,S[shown].title,S[shown].sub||'',S[shown].place||'',S[shown].amount??''].join('\u0001'):'',old=sig();
   for(const id in items){const it=items[id];if(!it||typeof it!=='object'||!it.kind||it.kind==='img')continue;const t=rt[id]||0;
     if(S[id]){const lt=T[id]||0;if(t>lt||(t===lt&&JSON.stringify(S[id])!==JSON.stringify({...it,id}))){S[id]={...it,id};T[id]=t;ch=true}else if(lt>t)need=true}
     else if(D[id]){if(t>D[id]){S[id]={...it,id};T[id]=t;delete D[id];ch=true}else need=true}
@@ -587,7 +598,7 @@ function renderEditor(force){
   if(!p){if(shown)gcImgs(shown);shown=null;renderEmpty();return}
   const b=$('#body');
   if(force||shown!==p.id){
-    const prev=shown;shown=p.id;if(prev!==p.id){if(prev)gcImgs(prev);openRefs=new Set(refsOf(p.html))}else refsOf(p.html).forEach(r=>openRefs.add(r));$('#ptitle').value=p.title||'';$('#psub').value=p.sub||'';
+    const prev=shown;shown=p.id;if(prev!==p.id){if(prev)gcImgs(prev);openRefs=new Set(refsOf(p.html))}else refsOf(p.html).forEach(r=>openRefs.add(r));$('#ptitle').value=p.title||'';$('#psub').value=p.sub||'';$('#pplace').value=p.place||'';$('#pamount').value=hasAmt(p)?fmtAmt(p.amount):'';mapLink();
     if(editable)b.innerHTML=clean(p.html);else b.textContent=p.text||textOf(p.html);
     b.contentEditable=editable;$('#ronly').hidden=editable;$('#ed').scrollTop=0;
   }
@@ -612,11 +623,15 @@ function saveNow(){
   const bd=$('#body');bd.querySelectorAll('img').forEach(im=>{const src=im.getAttribute('src')||'',id=im.dataset.img;
     if(IMGRE.test(src)&&(!id||!imgData(id))){const nI=id&&/^[\w-]{1,60}$/.test(id)?id:nid('i');imgPut(nI,src,p.id);im.dataset.img=nI}if(im.dataset.img)openRefs.add(im.dataset.img)});
   const cl=bd.cloneNode(true);cl.querySelectorAll('img[data-img]').forEach(im=>im.removeAttribute('src'));
-  const html=cl.innerHTML,title=$('#ptitle').value,sub=$('#psub').value;
-  if(html===p.html&&title===p.title&&sub===(p.sub||''))return;
-  put({...p,html,title,sub,text:$('#body').innerText.slice(0,20000),updated:Date.now()});
+  const html=cl.innerHTML,title=$('#ptitle').value,sub=$('#psub').value,place=$('#pplace').value.trim(),amount=parseAmt($('#pamount').value);
+  if(html===p.html&&title===p.title&&sub===(p.sub||'')&&place===(p.place||'')&&amount===(p.amount??''))return;
+  put({...p,html,title,sub,place,amount,text:$('#body').innerText.slice(0,20000),updated:Date.now()});
   renderList();
 }
+function parseAmt(v){v=String(v||'').replace(/[,\s]|NT\$|元/g,'');if(v==='')return '';const n=Number(v);return isFinite(n)?n:''}
+const hasAmt=p=>p.amount!==undefined&&p.amount!==null&&p.amount!=='';
+function fmtAmt(n){return Number(n).toLocaleString('zh-TW',{maximumFractionDigits:2})}
+function mapLink(){const v=$('#pplace').value.trim(),a=$('#pmap');a.hidden=!v;if(v)a.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(v)}
 const upd=(p,ch)=>{put({...p,...ch,updated:Date.now()});};
 function restore(){const b=$('#body'),sl=getSelection();if(document.activeElement===b&&sl.rangeCount&&b.contains(sl.anchorNode)){const r=sl.getRangeAt(0).cloneRange();sl.removeAllRanges();sl.addRange(r);return}b.focus();if(rng&&b.contains(rng.startContainer)){const s=getSelection();s.removeAllRanges();s.addRange(rng)}}
 function exec(c,v){
@@ -1216,7 +1231,8 @@ $('#file').onchange=e=>{importFiles(e.target.files);e.target.value=''};
 let qT;$('#q').oninput=e=>{clearTimeout(qT);qT=setTimeout(()=>{const v=e.target.value.trim();if(v){view={mode:'search',tag:null,q:v};ui.page=null}else view.mode='sec';render();pane('list')},200)};
 $('#ptitle').oninput=saveSoon;
 $('#ptitle').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('#psub').focus()}};
-$('#psub').oninput=saveSoon;
+$('#psub').oninput=saveSoon;$('#pplace').oninput=()=>{mapLink();saveSoon()};$('#pamount').oninput=saveSoon;
+$('#pamount').onblur=e=>{const v=parseAmt(e.target.value);e.target.value=v===''?'':fmtAmt(v)};$('#pamount').onfocus=e=>{const v=parseAmt(e.target.value);e.target.value=v===''?'':String(v)};
 $('#psub').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('#body').focus()}};
 const B=$('#body');
 B.addEventListener('input',saveSoon);
