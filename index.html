@@ -162,6 +162,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 #body ul,#body ol{margin:.2em 0;padding-left:1.6em}
 #body img{max-width:100%;border-radius:4px}
 #body img[data-img]:not([src]){display:inline-block;width:160px;height:100px;background:var(--line)}
+#body img.imiss:not([src]){width:200px;height:120px;cursor:pointer;border:1.5px dashed var(--mute);background:var(--line) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='1.6'%3E%3Cpath d='M20 16.6A4.5 4.5 0 0 0 17.5 8h-1.3A7 7 0 1 0 4 14.9'/%3E%3Cpath d='m8 17 4 4 4-4M12 12v9'/%3E%3C/svg%3E") center/40px no-repeat}
+#iqst{margin-top:auto;font-size:13px;line-height:1.4;padding:16px 10px 0;color:var(--navink)}#iqst:not([hidden])+#mode{margin-top:0}
 #body a{color:#2f7bd1}
 #body:empty::before{content:"從這裡開始寫…";color:var(--mute)}
 .todo{display:inline-block;width:1.05em;height:1.05em;border:2px solid var(--acc);border-radius:4px;vertical-align:-.16em;cursor:pointer;margin-right:2px;user-select:none}
@@ -288,6 +290,7 @@ textarea{padding:10px!important;font:13px/1.4 ui-monospace,Menlo,monospace!impor
   <div class="nh"><button class="nhb" id="tagcol" aria-expanded="true"><span class="car op"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>標籤</button><span style="display:flex"><button class="ib" id="tagsortbtn" aria-label="標籤排序" title="標籤排序"><svg viewBox="0 0 24 24"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4m-3.5 3.5L17 4l3.5 3.5"/></svg></button></span></div>
   <div class="sorthint" id="tagsorthint" hidden>拖曳 ≡ 調整標籤順序<button id="tagsortdone">完成</button></div>
   <div id="tagl"></div>
+  <div id="iqst" hidden></div>
   <div id="mode"></div>
 </nav>
 <div id="scrim"></div>
@@ -393,7 +396,7 @@ try{Object.assign(ui,JSON.parse(localStorage.getItem('mynb.ui')||'{}'))}catch(e)
 /* ---------- storage: this device (IndexedDB) + OneDrive app folder ---------- */
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 let authBad=false,T={},D={},etag='',dirty=false,acct=null,pca=null,lsT=null,pushT=null,pushing=false;
-const IQ=lsGet('mynb.iq')||{};const saveIQ=()=>{try{localStorage.setItem('mynb.iq',JSON.stringify(IQ))}catch(e){}};
+const IQ=lsGet('mynb.iq')||{};const saveIQ=()=>{try{localStorage.setItem('mynb.iq',JSON.stringify(IQ))}catch(e){}try{iqStat()}catch(e){}};
 function snapLocal(){return {items:Object.values(S),T,D,etag,dirty}}
 function writeLocal(){clearTimeout(lsT);lsT=null;const v=snapLocal();return kvPut('data',v).catch(()=>{try{localStorage.setItem('mynb.data',JSON.stringify(v))}catch(e){status('這台裝置的空間不足，請盡快同步或匯出備份',true)}})}
 function lsSave(){if(!lsT)lsT=setTimeout(writeLocal,300)}
@@ -459,7 +462,8 @@ async function pull(force){
     if(m.status===404){if(Object.keys(S).length||Object.keys(D).length){etag='';dirty=true;await push()}else status('已連接 OneDrive');return}
     if(!m.ok)throw new Error('HTTP '+m.status);const j=await m.json();authBad=false;
     if(j.eTag!==etag||force){status('同步中…');const r=await fetch(j['@microsoft.graph.downloadUrl']);if(!r.ok)throw new Error('HTTP '+r.status);mergeRemote(await r.json());etag=j.eTag;lsSave()}
-    if(dirty)await push();else status('已同步到 OneDrive')
+    if(dirty)await push();else status('已同步到 OneDrive');
+    runIQ();imgCheck();if(document.querySelector('#body img.imiss'))setTimeout(rehydrate,0)
   }catch(e){syncErr(e)}finally{pulling=false}
 }
 let pulling=false;
@@ -546,7 +550,7 @@ function renderNav(){
   $('#tagcol').setAttribute('aria-expanded',!tcl);$('#tagcol').title=tcl?'展開標籤':'收合標籤';$('#tagsorthint').hidden=!tsm;$('#tagl').hidden=tcl;
   $('#tagsortbtn').classList.toggle('act',(prefs.tagSort||'use')!=='use');$('#tagsortbtn').title='標籤排序：'+TSORT.find(x=>x[0]===(prefs.tagSort||'use'))[1];
   $('#tagl').innerHTML=tc.map(([t,c])=>`<div role="button" tabindex="0" class="tg${view.mode==='tag'&&view.tag===t?' on':''}" ${tsm?`data-tname="${esc(t)}"`:`data-tag="${esc(t)}"`}><span class="dot" style="background:${tagColor(t)}"></span>${esc(t)}<span class="ct">${c}</span>${tsm?`<span class="hd" data-tdrag="${esc(t)}" role="button" aria-label="拖曳排序 ${esc(t)}">${GRIP}</span>`:''}</div>`).join('')||'<p class="hint">在頁面標題下方加上標籤，這裡就會列出。</p>';
-  $('#mode').innerHTML=mode==='od'&&authBad?`OneDrive 登入已過期，筆記先存在這台裝置。<div class="mrow2"><button class="btn sm pri" data-act="login">重新登入</button></div>`:mode==='od'?`筆記同步到 ${esc(acct&&acct.username||'你')} 的 OneDrive（應用程式／我的筆記本）。<div class="mrow2"><button class="btn sm" data-act="syncnow">立即同步</button><button class="btn sm" data-act="logout">登出</button></div>`:`筆記目前只存在這台裝置。<div class="mrow2"><button class="btn sm pri" data-act="login">登入 OneDrive 同步</button></div>`;
+  $('#mode').innerHTML=mode==='od'&&authBad?`OneDrive 登入已過期，筆記先存在這台裝置。<div class="mrow2"><button class="btn sm pri" data-act="login">重新登入</button></div>`:mode==='od'?`筆記同步到 ${esc(acct&&acct.username||'你')} 的 OneDrive（應用程式／我的筆記本）。<div class="mrow2"><button class="btn sm" data-act="syncnow">立即同步</button><button class="btn sm" data-act="logout">登出</button></div>`:`筆記目前只存在這台裝置。<div class="mrow2"><button class="btn sm pri" data-act="login">登入 OneDrive 同步</button></div>`;iqStat();
   $('#taglist').innerHTML=tc.map(([t])=>`<option value="${esc(t)}">`).join('');
 }
 function renderTabs(){
@@ -694,6 +698,17 @@ function d2blob(u){const m=/^data:([^;]+);base64,(.*)$/.exec(u);const b=atob(m[2
 function sniff(a){return a[0]===0x89&&a[1]===0x50?'image/png':a[0]===0xff&&a[1]===0xd8?'image/jpeg':a[0]===0x47&&a[1]===0x49?'image/gif':a[8]===0x57&&a[9]===0x45?'image/webp':''}
 async function blob2d(blob){const a=new Uint8Array(await blob.slice(0,12).arrayBuffer()),t=sniff(a);if(!t)return '';return await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(String(r.result).replace(/^data:[^;]*;/,'data:'+t+';'));r.onerror=()=>ok('');r.readAsDataURL(blob)})}
 let iqRun=0;const IB={};
+function iqStat(){const el=$('#iqst');if(!el)return;const n=mode==='od'?Object.values(IQ).filter(v=>v==='put').length:0;el.hidden=!n;el.textContent=n?`還有 ${n} 張圖片正在上傳到 OneDrive，上傳完成前請先不要關閉這個頁面。`:''}
+document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closest('#body img.imiss');if(!im)return;const id=im.dataset.img;delete IMISS[id];im.classList.remove('imiss');toast('重新讀取圖片…');imgCheck(true);hydrate($('#body'))},true);
+/* 每次開啟時檢查一次：這台裝置有、但 OneDrive 上沒有的圖片，補傳上去 */
+let imgChecked=0;
+async function imgCheck(force){
+  if(mode!=='od'||(!force&&Date.now()-imgChecked<10*60e3))return;imgChecked=Date.now();
+  const refs=new Set();list('page').forEach(p=>refsOf(p.html).forEach(r=>refs.add(r)));if(!refs.size)return 0;
+  const have=new Set();let url=`${AR}:/img:/children?$select=name&$top=999`;
+  try{while(url){const r=await gfetch(url);if(r.status===404)break;if(!r.ok)return;const j=await r.json();(j.value||[]).forEach(f=>have.add(String(f.name).replace(/\.bin$/,'')));url=j['@odata.nextLink']||''}}catch(e){return}
+  let n=0;for(const id of refs){if(have.has(id)||IQ[id])continue;const d=imgData(id)||await idbGet(id);if(typeof d==='string'&&IMGRE.test(d)){IQ[id]='put';n++}}
+  if(n){saveIQ();runIQ()}return n}
 function runIQ(){
   while(mode==='od'&&iqRun<3){const now=Date.now(),id=Object.keys(IQ).find(k=>!(IB[k]>now));if(!id)return;IB[id]=now+1e9;iqRun++;
     (async()=>{const op=IQ[id];let ok=false;
@@ -714,7 +729,8 @@ function loadImg(id){
 const ensureImgs=async h=>{const ids=[...new Set(refsOf(h))];for(let i=0;i<ids.length;i+=6)await Promise.all(ids.slice(i,i+6).map(loadImg))};
 function hydrate(root){root.querySelectorAll('img[data-img]').forEach(im=>{const id=im.dataset.img,d=imgData(id);
   if(d){if(im.getAttribute('src')!==d)im.setAttribute('src',d)}
-  else if(root.isConnected!==false)loadImg(id).then(v=>{if(v&&im.dataset.img===id&&!im.getAttribute('src'))im.setAttribute('src',v)})})}
+  else if(root.isConnected!==false)loadImg(id).then(v=>{if(im.dataset.img!==id)return;if(v){im.classList.remove('imiss');im.removeAttribute('title');if(!im.getAttribute('src'))im.setAttribute('src',v)}
+    else if(mode==='od'){im.classList.add('imiss');im.title='這張圖片還沒同步到這台裝置。請在當初加入圖片的裝置打開筆記本，等它上傳完成；點一下可重新讀取。'}})})}
 function rehydrate(){const b=$('#body');if(b&&shown)hydrate(b);renderList()}
 async function migLocal(){const ims=list('img');if(!ims.length)return;for(const i of ims){try{await idbPut(i.id,i.data);IC[i.id]=i.data;delete S[i.id];if(!IQ[i.id]){IQ[i.id]='put'}}catch(e){break}}saveIQ();lsSave();runIQ()}
 function withImgs(html){const d=new DOMParser().parseFromString(html||'','text/html');d.body.querySelectorAll('img[data-img]').forEach(im=>{const v=imgData(im.dataset.img);if(v)im.setAttribute('src',v)});return d.body.innerHTML}
