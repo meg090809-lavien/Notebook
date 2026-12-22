@@ -503,7 +503,7 @@ const byUpd=(a,b)=>(b.updated||0)-(a.updated||0);
 const allFonts=()=>[...FONTS,...(prefs.custom||[]).map(f=>[f,f+'（自訂）'])];
 function fontOpts(cur,lead){const fs=allFonts();if(cur&&!fs.some(f=>f[0]===cur))fs.push([cur,cur]);return (lead||'')+fs.map(([v,n])=>`<option value="${esc(v)}" style="font-family:${esc(fam(v))}"${v===cur?' selected':''}>${esc(n)}</option>`).join('')}
 const sizeOpts=(cur,lead)=>(lead||'')+SIZES.map(s=>`<option value="${s}"${s==cur?' selected':''}>${s}</option>`).join('');
-function tagColor(t){let h=0;for(const c of t)h=(h*31+c.codePointAt(0))>>>0;return COLORS[h%COLORS.length]}
+function tagColor(t){const cc=prefs.tagColors&&prefs.tagColors[t];if(cc)return cc;let h=0;for(const c of t)h=(h*31+c.codePointAt(0))>>>0;return COLORS[h%COLORS.length]}
 function tagCounts(){const m={};list('page').forEach(p=>(p.tags||[]).forEach(t=>m[t]=(m[t]||0)+1));return Object.entries(m).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'zh-Hant'))}
 const TSORT=[['use','依使用量（多→少）'],['name','依名稱'],['custom','自訂順序']];
 function tagsSorted(){const tc=tagCounts(),k=prefs.tagSort||'use';
@@ -552,7 +552,7 @@ function renderNav(){
   const tc=tagsSorted(),tsm=tagSortMode&&tc.length>1,tcl=!!ui.tagc&&!tsm;
   $('#tagcol').setAttribute('aria-expanded',!tcl);$('#tagcol').title=tcl?'展開標籤':'收合標籤';$('#tagsorthint').hidden=!tsm;$('#tagl').hidden=tcl;
   $('#tagsortbtn').classList.toggle('act',(prefs.tagSort||'use')!=='use');$('#tagsortbtn').title='標籤排序：'+TSORT.find(x=>x[0]===(prefs.tagSort||'use'))[1];
-  $('#tagl').innerHTML=tc.map(([t,c])=>`<div role="button" tabindex="0" class="tg${view.mode==='tag'&&view.tag===t?' on':''}" ${tsm?`data-tname="${esc(t)}"`:`data-tag="${esc(t)}"`}><span class="dot" style="background:${tagColor(t)}"></span>${esc(t)}<span class="ct">${c}</span>${tsm?`<span class="hd" data-tdrag="${esc(t)}" role="button" aria-label="拖曳排序 ${esc(t)}">${GRIP}</span>`:''}</div>`).join('')||'<p class="hint">在頁面標題下方加上標籤，這裡就會列出。</p>';
+  $('#tagl').innerHTML=tc.map(([t,c])=>`<div role="button" tabindex="0" class="tg${view.mode==='tag'&&view.tag===t?' on':''}" ${tsm?`data-tname="${esc(t)}"`:`data-tag="${esc(t)}"`}><button type="button" class="swb" data-tcol="${esc(t)}" data-pop="col" aria-label="變更標籤「${esc(t)}」的顏色" title="變更顏色"><span class="dot" style="background:${tagColor(t)}"></span></button>${esc(t)}<span class="ct">${c}</span>${tsm?`<span class="hd" data-tdrag="${esc(t)}" role="button" aria-label="拖曳排序 ${esc(t)}">${GRIP}</span>`:''}</div>`).join('')||'<p class="hint">在頁面標題下方加上標籤，這裡就會列出。</p>';
   $('#mode').innerHTML=mode==='od'&&authBad?`OneDrive 登入已過期，筆記先存在這台裝置。<div class="mrow2"><button class="btn sm pri" data-act="login">重新登入</button></div>`:mode==='od'?`筆記同步到 ${esc(acct&&acct.username||'你')} 的 OneDrive（應用程式／我的筆記本）。<div class="mrow2"><button class="btn sm" data-act="syncnow">立即同步</button><button class="btn sm" data-act="imgdiag">圖片檢查</button><button class="btn sm" data-act="logout">登出</button></div>`:`筆記目前只存在這台裝置。<div class="mrow2"><button class="btn sm pri" data-act="login">登入 OneDrive 同步</button></div>`;iqStat();
   $('#taglist').innerHTML=tc.map(([t])=>`<option value="${esc(t)}">`).join('');
 }
@@ -703,7 +703,7 @@ async function blob2d(blob){const a=new Uint8Array(await blob.slice(0,12).arrayB
 let iqRun=0;const IB={};
 function iqStat(){const el=$('#iqst');if(!el)return;const n=mode==='od'?Object.values(IQ).filter(v=>v==='put').length:0;el.hidden=!n;el.textContent=n?`還有 ${n} 張圖片正在上傳到 OneDrive，上傳完成前請先不要關閉這個頁面。`:''}
 document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closest('#body img.imiss');if(!im)return;const id=im.dataset.img;delete IMISS[id];delete ITRY[id];im.classList.remove('imiss');toast('重新讀取圖片…');imgCheck(true);hydrate($('#body'))},true);
-const APPV='2026-12-22d';
+const APPV='2026-12-22e';
 async function imgDiag(){
   saveNow();dialog('圖片同步檢查','<p id="dgo">檢查中…</p>',[['關閉']]);const out=$('#dgo'),L=[];const say=t=>{L.push(t);if(out.isConnected)out.innerHTML=L.join('<br>')};
   const ua=navigator.userAgent,dev=/iPhone|iPad/.test(ua)?'iPhone/iPad':/Android/.test(ua)?'Android':'電腦';
@@ -1184,9 +1184,10 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('#menu'))$('#menu').hidden=true;
   if(!e.target.closest('#pop,[data-pop]'))$('#pop').hidden=true;
   if(e.target.closest('[data-drag]'))return;
-  const t=e.target.closest('[data-col],[data-tog],[data-nbmenu],[data-secmenu],[data-pgmenu],[data-rmtag],[data-act],[data-nb],[data-sec],[data-page],[data-tag]');
+  const t=e.target.closest('[data-tcol],[data-col],[data-tog],[data-nbmenu],[data-secmenu],[data-pgmenu],[data-rmtag],[data-act],[data-nb],[data-sec],[data-page],[data-tag]');
   if(!t||t.closest('#dlg'))return;const d=t.dataset;
   if(d.tog){e.stopPropagation();const ex=ui.exp=ui.exp||{},id=d.tog,cur=ex[id]??(id===ui.nb||id===ui.sec);ex[id]=!cur;renderNav();try{localStorage.setItem('mynb.ui',JSON.stringify(ui))}catch(e){}return}
+  if(d.tcol!==undefined){e.stopPropagation();const tn=d.tcol,has=!!(prefs.tagColors||{})[tn];openPop(t,`<div class="palh">標籤「${esc(tn)}」的顏色</div>`+palHTML(tagColor(tn),has?{none:'恢復自動配色'}:{}),p=>bindPal(p,c=>{const tc={...(prefs.tagColors||{})};if(c)tc[tn]=c;else delete tc[tn];put({...prefs,tagColors:tc});$('#pop').hidden=true;render()}));return}
   if(d.col){e.stopPropagation();const it=S[d.col];if(it)openPop(t,`<div class="palh">${esc(it.kind==='nb'?'筆記本':'分區')}「${esc(it.name)}」的顏色</div>`+palHTML(it.color),p=>bindPal(p,c=>{if(!c||!S[it.id])return;put({...S[it.id],color:c});$('#pop').hidden=true;render()}));return}
   if(d.nbmenu){e.stopPropagation();S[d.nbmenu]&&nbMenu(t,S[d.nbmenu]);return}
   if(d.secmenu){e.stopPropagation();S[d.secmenu]&&secMenu(t,S[d.secmenu]);return}
