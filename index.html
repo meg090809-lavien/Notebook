@@ -703,7 +703,7 @@ async function blob2d(blob){const a=new Uint8Array(await blob.slice(0,12).arrayB
 let iqRun=0;const IB={};
 function iqStat(){const el=$('#iqst');if(!el)return;const n=mode==='od'?Object.values(IQ).filter(v=>v==='put').length:0;el.hidden=!n;el.textContent=n?`還有 ${n} 張圖片正在上傳到 OneDrive，上傳完成前請先不要關閉這個頁面。`:''}
 document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closest('#body img.imiss');if(!im)return;const id=im.dataset.img;delete IMISS[id];delete ITRY[id];im.classList.remove('imiss');toast('重新讀取圖片…');imgCheck(true);hydrate($('#body'))},true);
-const APPV='2026-12-22c';
+const APPV='2026-12-22d';
 async function imgDiag(){
   saveNow();dialog('圖片同步檢查','<p id="dgo">檢查中…</p>',[['關閉']]);const out=$('#dgo'),L=[];const say=t=>{L.push(t);if(out.isConnected)out.innerHTML=L.join('<br>')};
   const ua=navigator.userAgent,dev=/iPhone|iPad/.test(ua)?'iPhone/iPad':/Android/.test(ua)?'Android':'電腦';
@@ -1393,7 +1393,13 @@ let bip=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();bip=e;$('#appbtn').hidden=false});
 addEventListener('appinstalled',()=>{$('#appbtn').hidden=true;bip=null;toast('已安裝成 App')});
 $('#appbtn').onclick=async()=>{if(!bip)return;bip.prompt();try{await bip.userChoice}catch(e){}bip=null;$('#appbtn').hidden=true};
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+let swReg=null;if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{swReg=r}).catch(()=>{});
+/* 檢查網站上有沒有新版本，有的話提示更新（主畫面 App 不會自己重新整理） */
+let verAsked=0;
+async function checkVer(){if(location.protocol!=='https:'||Date.now()-verAsked<60e3)return;verAsked=Date.now();
+  try{swReg&&swReg.update().catch(()=>{});const t=await (await fetch('./index.html?v='+Date.now(),{cache:'no-store'})).text();const m=/const APPV='([^']+)'/.exec(t);
+    if(m&&m[1]!==APPV)toast('筆記本有新版本','更新',()=>{saveNow();writeLocal().finally(()=>location.reload())})}catch(e){}}
+setTimeout(checkVer,4000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkVer()});
 boot();
 }
 </script>
