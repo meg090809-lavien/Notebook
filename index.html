@@ -422,14 +422,17 @@ async function login(){
   if(location.protocol!=='https:'&&location.hostname!=='localhost'){dialog('需要放在網站上',`<p>OneDrive 登入只能在 https 網址上使用。請先依照說明把筆記本放到 GitHub Pages，再從那個網址打開。</p>`,[['關閉']]);return}
   try{if(!pca)await initAuth();saveNow();await writeLocal();await pca.loginRedirect({scopes:SCOPES,prompt:'select_account'})}catch(e){toast('無法登入：'+(e.errorMessage||e.message||e))}
 }
+let TK=null,tkP=null;
 async function token(){
-  try{return (await pca.acquireTokenSilent({scopes:SCOPES,account:acct})).accessToken}
+  if(TK&&TK.exp>Date.now())return TK.t;if(tkP)return tkP;
+  tkP=(async()=>{try{const r=await pca.acquireTokenSilent({scopes:SCOPES,account:acct});TK={t:r.accessToken,exp:(r.expiresOn?+new Date(r.expiresOn):Date.now()+30*60e3)-5*60e3};return r.accessToken}finally{tkP=null}})();
+  try{return await tkP}
   catch(e){authBad=true;status('需要重新登入 OneDrive',true);renderNav();throw Object.assign(new Error('auth'),{auth:true})}
 }
 const G='https://graph.microsoft.com/v1.0',AR='/me/drive/special/approot';
 async function gfetch(path,opt={}){let tk=await token();
   const go=t=>fetch(path.startsWith('http')?path:G+path,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+t}});
-  let r=await go(tk);if(r.status===401){tk=(await pca.acquireTokenSilent({scopes:SCOPES,account:acct,forceRefresh:true})).accessToken;r=await go(tk)}
+  let r=await go(tk);if(r.status===401){TK=null;tk=(await pca.acquireTokenSilent({scopes:SCOPES,account:acct,forceRefresh:true})).accessToken;r=await go(tk)}
   if(r.status===429||r.status===503){await new Promise(z=>setTimeout(z,(+r.headers.get('Retry-After')||3)*1000));r=await go(tk)}
   return r}
 async function gdown(path){const m=await gfetch(path);if(m.status===404)return null;if(!m.ok)throw new Error('HTTP '+m.status);const j=await m.json();const u=j['@microsoft.graph.downloadUrl'];if(!u)throw new Error('no url');const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);return {meta:j,res:r}}
@@ -699,8 +702,8 @@ function sniff(a){return a[0]===0x89&&a[1]===0x50?'image/png':a[0]===0xff&&a[1]=
 async function blob2d(blob){const a=new Uint8Array(await blob.slice(0,12).arrayBuffer()),t=sniff(a);if(!t)return '';return await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(String(r.result).replace(/^data:[^;]*;/,'data:'+t+';'));r.onerror=()=>ok('');r.readAsDataURL(blob)})}
 let iqRun=0;const IB={};
 function iqStat(){const el=$('#iqst');if(!el)return;const n=mode==='od'?Object.values(IQ).filter(v=>v==='put').length:0;el.hidden=!n;el.textContent=n?`還有 ${n} 張圖片正在上傳到 OneDrive，上傳完成前請先不要關閉這個頁面。`:''}
-document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closest('#body img.imiss');if(!im)return;const id=im.dataset.img;delete IMISS[id];im.classList.remove('imiss');toast('重新讀取圖片…');imgCheck(true);hydrate($('#body'))},true);
-const APPV='2026-12-22b';
+document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closest('#body img.imiss');if(!im)return;const id=im.dataset.img;delete IMISS[id];delete ITRY[id];im.classList.remove('imiss');toast('重新讀取圖片…');imgCheck(true);hydrate($('#body'))},true);
+const APPV='2026-12-22c';
 async function imgDiag(){
   saveNow();dialog('圖片同步檢查','<p id="dgo">檢查中…</p>',[['關閉']]);const out=$('#dgo'),L=[];const say=t=>{L.push(t);if(out.isConnected)out.innerHTML=L.join('<br>')};
   const ua=navigator.userAgent,dev=/iPhone|iPad/.test(ua)?'iPhone/iPad':/Android/.test(ua)?'Android':'電腦';
@@ -714,6 +717,9 @@ async function imgDiag(){
     const up=refs.filter(id=>!have.has(id)&&!miss.includes(id)).length,lost=refs.filter(id=>!have.has(id)&&miss.includes(id)).length;
     if(up)say(`<b>這台有、OneDrive 沒有：${up} 張</b>（會自動補傳）`);if(lost)say(`<b>這台沒有、OneDrive 也沒有：${lost} 張</b>（要在當初匯入的裝置上打開才能補傳）`);
     if(up){imgChecked=0;const n=await imgCheck(true);if(n)say(`已開始補傳 ${n} 張`)}}
+  const cur=S[shown];if(cur){const ids=[...new Set(refsOf(cur.html))];if(ids.length){say(`測試目前這一頁「${esc(cur.title||'未命名頁面')}」的 ${ids.length} 張圖片…`);const t0=Date.now();const rs=await Promise.all(ids.map(id=>loadImg(id).then(v=>!!v)));const ok=rs.filter(Boolean).length;
+    say(`結果：${ok} 張成功、${ids.length-ok} 張失敗（${((Date.now()-t0)/1000).toFixed(1)} 秒）`);const er=ids.map(id=>IERR[id]).filter(Boolean);if(er.length)say('失敗原因：'+esc(er[0]));
+    const im=[...document.querySelectorAll('#body img[data-img]')];say(`畫面上：${im.filter(x=>x.getAttribute('src')).length}/${im.length} 張已顯示`);rehydrate()}}
   const t=miss.find(id=>!have||have.has(id));
   if(t){say('試著下載一張這台缺少的圖片…');try{const g=await gdown(`${AR}:/img/${t}.bin`);if(!g)say('結果：OneDrive 找不到這張（404）');else{const bl=await g.res.blob();say(`下載到 ${bl.size} bytes，格式 ${sniff(new Uint8Array(await bl.slice(0,12).arrayBuffer()))||'無法辨識'}`);const v=await blob2d(bl);if(!v)say('結果：轉成圖片失敗');else{IC[t]=v;await idbPut(t,v).then(()=>say('結果：成功，已存到這台裝置')).catch(e=>say('結果：下載成功，但存到這台裝置失敗：'+(e&&e.name||e)));delete IMISS[t];rehydrate()}}}catch(e){say('結果：失敗 '+(e.message||e))}}
 }
@@ -736,18 +742,27 @@ function runIQ(){
 }
 const usedAnywhere=id=>{const k='data-img="'+id+'"';return list('page').some(p=>(p.html||'').includes(k))};
 function dropImg(id){if(!usedAnywhere(id))imgDel(id)}
+const withTO=(p,ms,msg)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error(msg)),ms))]);
+let dlN=0;const dlQ=[],IERR={},ITRY={};
+const dlSlot=()=>new Promise(ok=>{if(dlN<4){dlN++;ok()}else dlQ.push(ok)});
+const dlFree=()=>{const n=dlQ.shift();if(n)n();else dlN--};
 function loadImg(id){
   const have=imgData(id);if(have)return Promise.resolve(have);
   if(IPEND[id])return IPEND[id];
-  return IPEND[id]=(async()=>{let v=await idbGet(id);
-    if(!(typeof v==='string'&&v)&&mode==='od'&&!(IMISS[id]>Date.now()-15000)){try{const g=await gdown(`${AR}:/img/${id}.bin`);v=g?await blob2d(await g.res.blob()):'';if(!v)IMISS[id]=Date.now();else idbPut(id,v).catch(()=>{})}catch(e){v=''}}
+  return IPEND[id]=(async()=>{let v=await withTO(idbGet(id),4000,'讀取裝置資料庫逾時').catch(()=>undefined);
+    if(!(typeof v==='string'&&v)&&mode==='od'&&!(IMISS[id]>Date.now()-15000)){
+      await dlSlot();
+      try{const g=await withTO(gdown(`${AR}:/img/${id}.bin`),60000,'下載逾時');v=g?await withTO(blob2d(await g.res.blob()),30000,'轉換逾時'):'';
+        if(!g)IMISS[id]=Date.now();else if(!v)IERR[id]='無法辨識的圖片格式';else{delete IERR[id];delete ITRY[id];idbPut(id,v).catch(()=>{})}}
+      catch(e){v='';IERR[id]=String(e&&e.message||e);const k=ITRY[id]=(ITRY[id]||0)+1;if(k<=4)setTimeout(()=>{if(!imgData(id))rehydrate()},2000*k*k)}
+      finally{dlFree()}}
     delete IPEND[id];if(typeof v==='string'&&IMGRE.test(v)){IC[id]=v;return v}return ''})();
 }
 const ensureImgs=async h=>{const ids=[...new Set(refsOf(h))];for(let i=0;i<ids.length;i+=6)await Promise.all(ids.slice(i,i+6).map(loadImg))};
 function hydrate(root){root.querySelectorAll('img[data-img]').forEach(im=>{const id=im.dataset.img,d=imgData(id);
   if(d){if(im.getAttribute('src')!==d)im.setAttribute('src',d)}
   else if(root.isConnected!==false)loadImg(id).then(v=>{if(im.dataset.img!==id)return;if(v){im.classList.remove('imiss');im.removeAttribute('title');if(!im.getAttribute('src'))im.setAttribute('src',v)}
-    else if(mode==='od'){im.classList.add('imiss');im.title='這張圖片還沒同步到這台裝置。請在當初加入圖片的裝置打開筆記本，等它上傳完成；點一下可重新讀取。'}})})}
+    else if(mode==='od'&&!(ITRY[id]>0&&ITRY[id]<=4)){im.classList.add('imiss');im.title=(IERR[id]?'讀取失敗：'+IERR[id]+'\n':'')+'這張圖片還沒同步到這台裝置。請在當初加入圖片的裝置打開筆記本，等它上傳完成；點一下可重新讀取。'}})})}
 function rehydrate(){const b=$('#body');if(b&&shown)hydrate(b);renderList()}
 async function migLocal(){const ims=list('img');if(!ims.length)return;for(const i of ims){try{await idbPut(i.id,i.data);IC[i.id]=i.data;delete S[i.id];if(!IQ[i.id]){IQ[i.id]='put'}}catch(e){break}}saveIQ();lsSave();runIQ()}
 function withImgs(html){const d=new DOMParser().parseFromString(html||'','text/html');d.body.querySelectorAll('img[data-img]').forEach(im=>{const v=imgData(im.dataset.img);if(v)im.setAttribute('src',v)});return d.body.innerHTML}
