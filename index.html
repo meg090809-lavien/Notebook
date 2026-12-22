@@ -101,6 +101,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 .fact:focus-within{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 18%,transparent)}
 .fact svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--acc);stroke-width:1.8}
 .fact input{flex:1;min-width:0;border:0;background:none;font:inherit;font-size:15px;color:inherit;outline:none;height:36px}
+.fact{position:relative}
+#psug{position:absolute;left:-1px;right:-1px;top:calc(100% + 4px);z-index:20;background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:4px;max-height:280px;overflow:auto}
+#psug .sh{font-size:12px;color:var(--mute);padding:4px 10px 2px}
+#psug button{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:0 10px;border:0;background:none;border-radius:7px;text-align:left;font:inherit;font-size:15px;color:inherit;cursor:pointer}
+#psug button svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--mute);stroke-width:1.8}
+#psug button .n{margin-left:auto;font-size:12px;color:var(--mute)}
+#psug button:hover,#psug button.on{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+#psug mark{background:none;color:var(--acc);font-weight:600}
 .fact.amt{flex:0 1 180px}.fact .cur{font-size:13px;font-weight:600;color:var(--acc)}
 .fact a{font-size:12px;color:var(--acc);text-decoration:none;padding:4px 8px;border-radius:6px;background:color-mix(in srgb,var(--acc) 12%,transparent);white-space:nowrap}
 #pplace::placeholder,#pamount::placeholder,#psub::placeholder,#ptitle::placeholder{color:color-mix(in srgb,var(--mute) 60%,transparent)}
@@ -315,7 +323,7 @@ textarea{padding:10px!important;font:13px/1.4 ui-monospace,Menlo,monospace!impor
       <input id="ptitle" placeholder="頁面標題" autocomplete="off">
       <input id="psub" placeholder="副標題（選填）" autocomplete="off">
       <div class="facts">
-        <label class="fact"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg><input id="pplace" placeholder="地點" autocomplete="off"><a id="pmap" target="_blank" rel="noopener" title="在 Google 地圖開啟" hidden>地圖</a></label>
+        <label class="fact"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg><input id="pplace" placeholder="地點" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="psug" aria-expanded="false"><a id="pmap" target="_blank" rel="noopener" title="在 Google 地圖開啟" hidden>地圖</a><div id="psug" role="listbox" hidden></div></label>
         <label class="fact amt"><span class="cur">NT$</span><input id="pamount" placeholder="金額" inputmode="decimal" autocomplete="off"></label>
       </div>
       <div class="meta">
@@ -631,6 +639,17 @@ function saveNow(){
 function parseAmt(v){v=String(v||'').replace(/[,\s]|NT\$|元/g,'');if(v==='')return '';const n=Number(v);return isFinite(n)?n:''}
 const hasAmt=p=>p.amount!==undefined&&p.amount!==null&&p.amount!=='';
 function fmtAmt(n){return Number(n).toLocaleString('zh-TW',{maximumFractionDigits:2})}
+const PIN='<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+let sugI=-1;
+function placeSugs(q){const m={},cur=S[shown];list('page').forEach(p=>{if(cur&&p.id===cur.id)return;const v=(p.place||'').trim();if(!v)return;const k=v.toLowerCase(),o=m[k]||(m[k]={v,n:0,t:0});o.n++;o.t=Math.max(o.t,p.updated||0)});
+  q=q.trim().toLowerCase();return Object.values(m).filter(o=>!q||o.v.toLowerCase().includes(q)&&o.v.toLowerCase()!==q).sort((a,b)=>q&&(b.v.toLowerCase().startsWith(q)-a.v.toLowerCase().startsWith(q))||b.n-a.n||b.t-a.t).slice(0,8)}
+function showSug(){const inp=$('#pplace'),box=$('#psug'),q=inp.value,ls=placeSugs(q);sugI=-1;
+  if(!ls.length||document.activeElement!==inp){box.hidden=true;inp.setAttribute('aria-expanded','false');return}
+  const hl=v=>{const i=q.trim()?v.toLowerCase().indexOf(q.trim().toLowerCase()):-1;return i<0?esc(v):esc(v.slice(0,i))+'<mark>'+esc(v.slice(i,i+q.trim().length))+'</mark>'+esc(v.slice(i+q.trim().length))};
+  box.innerHTML=`<div class="sh">${q.trim()?'符合的地點':'常用地點'}</div>`+ls.map(o=>`<button type="button" role="option" data-v="${esc(o.v)}">${PIN}<span>${hl(o.v)}</span><span class="n">${o.n} 頁</span></button>`).join('');
+  box.hidden=false;inp.setAttribute('aria-expanded','true')}
+function hideSug(){$('#psug').hidden=true;$('#pplace').setAttribute('aria-expanded','false');sugI=-1}
+function pickSug(v){const inp=$('#pplace');inp.value=v;hideSug();mapLink();saveSoon()}
 function mapLink(){const v=$('#pplace').value.trim(),a=$('#pmap');a.hidden=!v;if(v)a.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(v)}
 const upd=(p,ch)=>{put({...p,...ch,updated:Date.now()});};
 function restore(){const b=$('#body'),sl=getSelection();if(document.activeElement===b&&sl.rangeCount&&b.contains(sl.anchorNode)){const r=sl.getRangeAt(0).cloneRange();sl.removeAllRanges();sl.addRange(r);return}b.focus();if(rng&&b.contains(rng.startContainer)){const s=getSelection();s.removeAllRanges();s.addRange(rng)}}
@@ -1231,7 +1250,13 @@ $('#file').onchange=e=>{importFiles(e.target.files);e.target.value=''};
 let qT;$('#q').oninput=e=>{clearTimeout(qT);qT=setTimeout(()=>{const v=e.target.value.trim();if(v){view={mode:'search',tag:null,q:v};ui.page=null}else view.mode='sec';render();pane('list')},200)};
 $('#ptitle').oninput=saveSoon;
 $('#ptitle').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('#psub').focus()}};
-$('#psub').oninput=saveSoon;$('#pplace').oninput=()=>{mapLink();saveSoon()};$('#pamount').oninput=saveSoon;
+$('#psub').oninput=saveSoon;$('#pplace').oninput=()=>{mapLink();saveSoon();showSug()};
+$('#pplace').onfocus=showSug;$('#pplace').onblur=()=>setTimeout(hideSug,150);
+$('#pplace').onkeydown=e=>{const box=$('#psug'),bs=[...box.querySelectorAll('button')];if(box.hidden||!bs.length||e.isComposing)return;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sugI=(sugI+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length;bs.forEach((b,i)=>b.classList.toggle('on',i===sugI));bs[sugI].scrollIntoView({block:'nearest'})}
+  else if(e.key==='Enter'&&sugI>=0){e.preventDefault();pickSug(bs[sugI].dataset.v)}else if(e.key==='Escape'){e.stopPropagation();hideSug()}};
+$('#psug').addEventListener('pointerdown',e=>e.preventDefault());
+$('#psug').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(b){e.preventDefault();e.stopPropagation();pickSug(b.dataset.v)}});$('#pamount').oninput=saveSoon;
 $('#pamount').onblur=e=>{const v=parseAmt(e.target.value);e.target.value=v===''?'':fmtAmt(v)};$('#pamount').onfocus=e=>{const v=parseAmt(e.target.value);e.target.value=v===''?'':String(v)};
 $('#psub').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('#body').focus()}};
 const B=$('#body');
