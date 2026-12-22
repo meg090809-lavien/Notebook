@@ -54,7 +54,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ib{width:36px;height:36px;display:grid;place-items:center;border:0;background:none;border-radius:8px;opacity:.75;flex:none;padding:0}
 .ib:hover{opacity:1;background:rgba(128,128,128,.2)}
-.tg{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:0 10px;border:0;background:none;border-radius:8px;text-align:left;color:var(--navink)}
+.tg{cursor:pointer;display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:0 10px;border:0;background:none;border-radius:8px;text-align:left;color:var(--navink)}
 .tg.on,.tg:hover{background:color-mix(in srgb,var(--navink) 12%,transparent)}
 .dot{width:9px;height:9px;border-radius:50%;flex:none}
 .ct{margin-left:auto;font-size:13px;color:var(--navmute)}
@@ -110,8 +110,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 .lifted{outline:2px dashed var(--acc);outline-offset:-2px}
 #nav .nb,#nav .sc,#nav .tp,.tab,.pg,.fp{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #sortbtn[aria-pressed=true]{background:color-mix(in srgb,var(--navink) 18%,transparent);opacity:1}
+.nhb{display:flex;align-items:center;gap:2px;border:0;background:none;color:inherit;font:inherit;padding:0;margin-left:-8px;min-height:32px;cursor:pointer}
+.nhb .car{display:grid;place-items:center;margin:0}.nhb:not([aria-expanded=true]) .car svg{transform:none}
+#tagsortbtn.act{background:color-mix(in srgb,var(--navink) 18%,transparent);opacity:1}
+.tg .hd{margin-left:4px}.tg.dragging{opacity:.5}
 .sorthint{font-size:13px;color:var(--navmute);padding:0 10px 6px;display:flex;align-items:center;justify-content:space-between;gap:8px}
-.sorthint button{border:0;background:var(--acc);color:var(--accink,#fff);border-radius:6px;min-height:32px;padding:0 12px}
+.sorthint button{white-space:nowrap;flex:none;border:0;background:var(--acc);color:var(--accink,#fff);border-radius:6px;min-height:32px;padding:0 12px}
 .opt h4{margin:10px 0 2px;font-size:13px;color:var(--mute);font-weight:500}
 .opt .btn{min-height:40px}
 #ed{grid-area:ed;overflow:auto;background:var(--bg);display:flex;flex-direction:column}
@@ -263,7 +267,8 @@ textarea{padding:10px!important;font:13px/1.4 ui-monospace,Menlo,monospace!impor
   <div class="nh">筆記本<span style="display:flex"><button class="ib" id="sortbtn" aria-pressed="false" aria-label="排序" title="排序"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><button class="ib" id="addnb" aria-label="新增筆記本" title="新增筆記本"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></span></div>
   <div class="sorthint" id="sorthint" hidden>拖曳右側的 ≡ 調整順序<button id="sortdone">完成</button></div>
   <div id="nbs"></div>
-  <div class="nh">標籤</div>
+  <div class="nh"><button class="nhb" id="tagcol" aria-expanded="true"><span class="car op"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>標籤</button><span style="display:flex"><button class="ib" id="tagsortbtn" aria-label="標籤排序" title="標籤排序"><svg viewBox="0 0 24 24"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4m-3.5 3.5L17 4l3.5 3.5"/></svg></button></span></div>
+  <div class="sorthint" id="tagsorthint" hidden>拖曳 ≡ 調整標籤順序<button id="tagsortdone">完成</button></div>
   <div id="tagl"></div>
   <div id="mode"></div>
 </nav>
@@ -470,6 +475,14 @@ function fontOpts(cur,lead){const fs=allFonts();if(cur&&!fs.some(f=>f[0]===cur))
 const sizeOpts=(cur,lead)=>(lead||'')+SIZES.map(s=>`<option value="${s}"${s==cur?' selected':''}>${s}</option>`).join('');
 function tagColor(t){let h=0;for(const c of t)h=(h*31+c.codePointAt(0))>>>0;return COLORS[h%COLORS.length]}
 function tagCounts(){const m={};list('page').forEach(p=>(p.tags||[]).forEach(t=>m[t]=(m[t]||0)+1));return Object.entries(m).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'zh-Hant'))}
+const TSORT=[['use','依使用量（多→少）'],['name','依名稱'],['custom','自訂順序']];
+function tagsSorted(){const tc=tagCounts(),k=prefs.tagSort||'use';
+  if(k==='name')return tc.sort((a,b)=>a[0].localeCompare(b[0],'zh-Hant'));
+  if(k==='custom'){const o=prefs.tagOrder||[],ix=t=>{const i=o.indexOf(t);return i<0?1e9:i};return tc.sort((a,b)=>ix(a[0])-ix(b[0])||b[1]-a[1])}
+  return tc}
+let tagSortMode=false,tdrag=null;
+function tagSortMenu(a){openMenu(a,[...TSORT.map(([k,l])=>[((prefs.tagSort||'use')===k?'✓ ':'\u2003')+l,()=>{if(k==='custom'){startTagSort();return}put({...prefs,tagSort:k});render()}]),['\u2003拖曳調整順序…',startTagSort]])}
+function startTagSort(){put({...prefs,tagSort:'custom',tagOrder:tagsSorted().map(x=>x[0])});tagSortMode=true;ui.tagc=false;try{localStorage.setItem('mynb.ui',JSON.stringify(ui))}catch(e){}render()}
 const textOf=h=>new DOMParser().parseFromString(String(h||'').replace(/<\/(div|p|h\d|li)>|<br\s*\/?>/gi,'$&\n'),'text/html').body.textContent||'';
 let seq=0;const ord=()=>Date.now()+(seq++)/1000;
 const clean=h=>window.DOMPurify?DOMPurify.sanitize(h||'',{FORBID_TAGS:['style','form','input','button','textarea','select','option','iframe','object','embed','link','meta','base'],ADD_ATTR:['contenteditable'],FORBID_ATTR:['id']}):'';
@@ -506,8 +519,10 @@ function renderNav(){
     (o&&ss.length?`<div class="tw">${ss.map(s=>{const ps=pagesOf(s.id),so=op(s.id);
       return `<div class="sc${s.id===ui.sec&&inSec?' on':''}${s.id===flySec?' fly':''}" data-sec="${esc(s.id)}">${car(s.id,ps.length,so,s.name)}<button class="swb" data-col="${esc(s.id)}" data-pop="col" aria-label="變更「${esc(s.name)}」的顏色" title="變更顏色"><span class="dot" style="background:${esc(s.color)}"></span></button><span class="nm">${esc(s.name)}</span>${sm?hd(s.id,s.name):`<span class="ct">${ps.length}</span>`}</div>`+
       (so?(sm?ps:sortPg(ps)).map(p=>`<div class="tp${p.id===ui.page?' on':''}" data-page="${esc(p.id)}"><span class="nm">${esc(p.title||'未命名頁面')}</span>${hd(p.id,p.title||'未命名頁面')}</div>`).join(''):'')}).join('')}</div>`:'')}).join('')||'<p class="hint">還沒有筆記本</p>';
-  const tc=tagCounts();
-  $('#tagl').innerHTML=tc.map(([t,c])=>`<button class="tg${view.mode==='tag'&&view.tag===t?' on':''}" data-tag="${esc(t)}"><span class="dot" style="background:${tagColor(t)}"></span>${esc(t)}<span class="ct">${c}</span></button>`).join('')||'<p class="hint">在頁面標題下方加上標籤，這裡就會列出。</p>';
+  const tc=tagsSorted(),tsm=tagSortMode&&tc.length>1,tcl=!!ui.tagc&&!tsm;
+  $('#tagcol').setAttribute('aria-expanded',!tcl);$('#tagcol').title=tcl?'展開標籤':'收合標籤';$('#tagsorthint').hidden=!tsm;$('#tagl').hidden=tcl;
+  $('#tagsortbtn').classList.toggle('act',(prefs.tagSort||'use')!=='use');$('#tagsortbtn').title='標籤排序：'+TSORT.find(x=>x[0]===(prefs.tagSort||'use'))[1];
+  $('#tagl').innerHTML=tc.map(([t,c])=>`<div role="button" tabindex="0" class="tg${view.mode==='tag'&&view.tag===t?' on':''}" ${tsm?`data-tname="${esc(t)}"`:`data-tag="${esc(t)}"`}><span class="dot" style="background:${tagColor(t)}"></span>${esc(t)}<span class="ct">${c}</span>${tsm?`<span class="hd" data-tdrag="${esc(t)}" role="button" aria-label="拖曳排序 ${esc(t)}">${GRIP}</span>`:''}</div>`).join('')||'<p class="hint">在頁面標題下方加上標籤，這裡就會列出。</p>';
   $('#mode').innerHTML=mode==='od'&&authBad?`OneDrive 登入已過期，筆記先存在這台裝置。<div class="mrow2"><button class="btn sm pri" data-act="login">重新登入</button></div>`:mode==='od'?`筆記同步到 ${esc(acct&&acct.username||'你')} 的 OneDrive（應用程式／我的筆記本）。<div class="mrow2"><button class="btn sm" data-act="syncnow">立即同步</button><button class="btn sm" data-act="logout">登出</button></div>`:`筆記目前只存在這台裝置。<div class="mrow2"><button class="btn sm pri" data-act="login">登入 OneDrive 同步</button></div>`;
   $('#taglist').innerHTML=tc.map(([t])=>`<option value="${esc(t)}">`).join('');
 }
@@ -1187,6 +1202,14 @@ function reorder(id,tid,after){
   if(id===ui.page&&it.kind==='page'){ui.sec=par;ui.nb=S[par]?.nb}if(id===ui.sec&&it.kind==='sec')ui.nb=par;
   render();
 }
+$('#tagcol').onclick=()=>{if(tagSortMode)return;ui.tagc=!ui.tagc;try{localStorage.setItem('mynb.ui',JSON.stringify(ui))}catch(e){}renderNav()};
+$('#tagsortbtn').onclick=e=>{e.stopPropagation();$('#pop').hidden=true;if(tagSortMode){tagSortMode=false;renderNav();return}tagSortMenu(e.currentTarget)};$('#tagsortdone').onclick=()=>{tagSortMode=false;renderNav()};
+$('#tagl').addEventListener('pointerdown',e=>{const h=e.target.closest('[data-tdrag]');if(!h)return;e.preventDefault();const row=h.closest('.tg');tdrag={t:h.dataset.tdrag,row,tgt:null,after:false};row.classList.add('dragging');try{h.setPointerCapture(e.pointerId)}catch(x){}});
+$('#tagl').addEventListener('pointermove',e=>{if(!tdrag)return;e.preventDefault();clrDrop();const nv=$('#nav'),r=nv.getBoundingClientRect();if(e.clientY<r.top+40)nv.scrollTop-=8;else if(e.clientY>r.bottom-40)nv.scrollTop+=8;
+  const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('.tg[data-tname]');tdrag.tgt=null;if(!el||el===tdrag.row)return;const b=el.getBoundingClientRect();tdrag.after=e.clientY>b.top+b.height/2;tdrag.tgt=el.dataset.tname;el.classList.add(tdrag.after?'drop-a':'drop-b')});
+const endTDrag=()=>{if(!tdrag)return;const d=tdrag;tdrag=null;clrDrop();d.row.classList.remove('dragging');if(!d.tgt)return;
+  const o=tagsSorted().map(x=>x[0]).filter(x=>x!==d.t);o.splice(o.indexOf(d.tgt)+(d.after?1:0),0,d.t);put({...prefs,tagSort:'custom',tagOrder:o});renderNav()};
+$('#tagl').addEventListener('pointerup',endTDrag);$('#tagl').addEventListener('pointercancel',()=>{if(tdrag){tdrag.tgt=null;endTDrag()}});
 $('#sortbtn').onclick=()=>{sortMode=!sortMode;renderNav()};$('#sortdone').onclick=()=>{sortMode=false;renderNav()};$('#impbtn').onclick=()=>$('#file').click();$('#expbtn').onclick=exportDlg;$('#setbtn').onclick=settings;$('#thbtn').onclick=themeDlg;
 $('#pop').addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault()});
 $('#file').onchange=e=>{importFiles(e.target.files);e.target.value=''};
