@@ -102,13 +102,15 @@ button{font:inherit;color:inherit;cursor:pointer}
 .fact svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--acc);stroke-width:1.8}
 .fact input{flex:1;min-width:0;border:0;background:none;font:inherit;font-size:15px;color:inherit;outline:none;height:36px}
 .fact{position:relative}
-#psug{position:absolute;left:-1px;right:-1px;top:calc(100% + 4px);z-index:20;background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:4px;max-height:280px;overflow:auto}
-#psug .sh{font-size:12px;color:var(--mute);padding:4px 10px 2px}
-#psug button{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:0 10px;border:0;background:none;border-radius:7px;text-align:left;font:inherit;font-size:15px;color:inherit;cursor:pointer}
-#psug button svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--mute);stroke-width:1.8}
-#psug button .n{margin-left:auto;font-size:12px;color:var(--mute)}
-#psug button:hover,#psug button.on{background:color-mix(in srgb,var(--acc) 12%,transparent)}
-#psug mark{background:none;color:var(--acc);font-weight:600}
+.sugbox{position:absolute;z-index:20;background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:4px;max-height:280px;overflow:auto}
+#psug{left:-1px;right:-1px;top:calc(100% + 4px)}#tsugw{position:relative;height:0}#tsug{left:0;top:4px;width:min(320px,100%)}
+#tsug .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.sugbox .sh{font-size:12px;color:var(--mute);padding:4px 10px 2px}
+.sugbox button{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:0 10px;border:0;background:none;border-radius:7px;text-align:left;font:inherit;font-size:15px;color:inherit;cursor:pointer}
+.sugbox button svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--mute);stroke-width:1.8}
+.sugbox button .n{margin-left:auto;font-size:12px;color:var(--mute)}
+.sugbox button:hover,.sugbox button.on{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.sugbox mark{background:none;color:var(--acc);font-weight:600}
 .fact.amt{flex:0 1 180px}.fact .cur{font-size:13px;font-weight:600;color:var(--acc)}
 .fact a{font-size:12px;color:var(--acc);text-decoration:none;padding:4px 8px;border-radius:6px;background:color-mix(in srgb,var(--acc) 12%,transparent);white-space:nowrap}
 #pplace::placeholder,#pamount::placeholder,#psub::placeholder,#ptitle::placeholder{color:color-mix(in srgb,var(--mute) 60%,transparent)}
@@ -323,7 +325,7 @@ textarea{padding:10px!important;font:13px/1.4 ui-monospace,Menlo,monospace!impor
       <input id="ptitle" placeholder="頁面標題" autocomplete="off">
       <input id="psub" placeholder="副標題（選填）" autocomplete="off">
       <div class="facts">
-        <label class="fact"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg><input id="pplace" placeholder="地點" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="psug" aria-expanded="false"><a id="pmap" target="_blank" rel="noopener" title="在 Google 地圖開啟" hidden>地圖</a><div id="psug" role="listbox" hidden></div></label>
+        <label class="fact"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg><input id="pplace" placeholder="地點" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="psug" aria-expanded="false"><a id="pmap" target="_blank" rel="noopener" title="在 Google 地圖開啟" hidden>地圖</a><div id="psug" class="sugbox" role="listbox" hidden></div></label>
         <label class="fact amt"><span class="cur">NT$</span><input id="pamount" placeholder="金額" inputmode="decimal" autocomplete="off"></label>
       </div>
       <div class="meta">
@@ -333,6 +335,7 @@ textarea{padding:10px!important;font:13px/1.4 ui-monospace,Menlo,monospace!impor
         <label>紙張<select id="pbg"><option value="plain">空白</option><option value="lined">橫線</option><option value="grid">方格</option></select></label>
       </div>
       <div id="ptags"></div>
+      <div id="tsugw"><div id="tsug" class="sugbox" role="listbox" hidden></div></div>
       <datalist id="taglist"></datalist>
       <p class="hint" id="ronly" hidden>排版元件沒有載入，這頁暫時只能閱讀。重新整理頁面再試一次。</p>
       <div id="body" contenteditable="true" spellcheck="false"></div>
@@ -620,7 +623,7 @@ function renderEditor(force){
 }
 function renderTags(){
   const p=S[ui.page];if(!p)return;const had=document.activeElement?.id==='tagin';
-  $('#ptags').innerHTML=(p.tags||[]).map(t=>`<span class="chip" style="--c:${tagColor(t)}">${esc(t)}<button data-rmtag="${esc(t)}" aria-label="移除標籤 ${esc(t)}">×</button></span>`).join('')+'<input id="tagin" list="taglist" placeholder="＋ 新增標籤" autocomplete="off" enterkeyhint="done">';
+  $('#ptags').innerHTML=(p.tags||[]).map(t=>`<span class="chip" style="--c:${tagColor(t)}">${esc(t)}<button data-rmtag="${esc(t)}" aria-label="移除標籤 ${esc(t)}">×</button></span>`).join('')+'<input id="tagin" placeholder="＋ 新增標籤" autocomplete="off" enterkeyhint="done">';
   if(had)$('#tagin').focus();
 }
 
@@ -1293,6 +1296,24 @@ $('#pbg').onchange=e=>{const p=S[ui.page];if(p){upd(p,{bg:e.target.value});rende
 const addTag=()=>{const i=$('#tagin'),p=S[ui.page];if(!i||!p)return;const vs=i.value.split(/[,，]/).map(s=>s.trim().replace(/^#/,'').slice(0,30)).filter(Boolean);i.value='';if(!vs.length)return;const tags=[...new Set([...(p.tags||[]),...vs])].slice(0,30);upd(p,{tags});renderTags();renderNav();renderList()};
 $('#ptags').addEventListener('keydown',e=>{if(e.target.id!=='tagin')return;if((e.key==='Enter'||e.key===',')&&!e.isComposing){e.preventDefault();addTag()}else if(e.key==='Backspace'&&!e.target.value){const p=S[ui.page];if(p&&p.tags?.length){upd(p,{tags:p.tags.slice(0,-1)});renderTags();renderNav();renderList()}}});
 $('#ptags').addEventListener('change',e=>{if(e.target.id==='tagin')addTag()});
+/* 標籤建議（手機和電腦都用同一個清單，不靠瀏覽器的 datalist） */
+let tsI=-1;
+function showTagSug(){const i=$('#tagin'),box=$('#tsug'),p=S[ui.page];tsI=-1;if(!i||!p||document.activeElement!==i){box.hidden=true;return}
+  const q=i.value.trim().replace(/^#/,'').toLowerCase(),has=new Set(p.tags||[]);
+  const ls=tagCounts().filter(([t])=>!has.has(t)&&(!q||t.toLowerCase().includes(q)&&t.toLowerCase()!==q)).sort((a,b)=>q&&(b[0].toLowerCase().startsWith(q)-a[0].toLowerCase().startsWith(q))||b[1]-a[1]).slice(0,8);
+  if(!ls.length){box.hidden=true;return}
+  const hl=v=>{const k=q?v.toLowerCase().indexOf(q):-1;return k<0?esc(v):esc(v.slice(0,k))+'<mark>'+esc(v.slice(k,k+q.length))+'</mark>'+esc(v.slice(k+q.length))};
+  box.innerHTML=`<div class="sh">${q?'符合的標籤':'常用標籤'}</div>`+ls.map(([t,c])=>`<button type="button" role="option" data-v="${esc(t)}"><span class="dot" style="background:${tagColor(t)}"></span><span>${hl(t)}</span><span class="n">${c} 頁</span></button>`).join('');
+  const r=i.getBoundingClientRect(),pr=$('#tsugw').getBoundingClientRect();box.style.left=Math.max(0,Math.min(r.left-pr.left,pr.width-Math.min(320,pr.width)))+'px';box.hidden=false}
+$('#ptags').addEventListener('focusin',e=>{if(e.target.id==='tagin')showTagSug()});
+$('#ptags').addEventListener('input',e=>{if(e.target.id==='tagin')showTagSug()});
+$('#ptags').addEventListener('focusout',e=>{if(e.target.id==='tagin')setTimeout(()=>{if(document.activeElement?.id!=='tagin')$('#tsug').hidden=true},150)});
+$('#ptags').addEventListener('keydown',e=>{if(e.target.id!=='tagin')return;const box=$('#tsug'),bs=[...box.querySelectorAll('button')];if(box.hidden||!bs.length||e.isComposing)return;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();tsI=(tsI+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length;bs.forEach((b,k)=>b.classList.toggle('on',k===tsI))}
+  else if(e.key==='Enter'&&tsI>=0){e.preventDefault();e.stopImmediatePropagation();$('#tagin').value=bs[tsI].dataset.v;addTag();showTagSug()}
+  else if(e.key==='Escape'){e.stopPropagation();box.hidden=true}},true);
+$('#tsug').addEventListener('pointerdown',e=>e.preventDefault());
+$('#tsug').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b)return;e.preventDefault();e.stopPropagation();const i=$('#tagin');if(!i)return;i.value=b.dataset.v;addTag();$('#tagin')?.focus();showTagSug()});
 let dc=0;
 addEventListener('dragenter',e=>{if([...(e.dataTransfer?.types||[])].includes('Files')){dc++;$('#drop').hidden=false}});
 addEventListener('dragleave',()=>{if(--dc<=0){dc=0;$('#drop').hidden=true}});
