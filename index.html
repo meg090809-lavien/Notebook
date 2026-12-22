@@ -550,7 +550,7 @@ function renderNav(){
   $('#tagcol').setAttribute('aria-expanded',!tcl);$('#tagcol').title=tcl?'展開標籤':'收合標籤';$('#tagsorthint').hidden=!tsm;$('#tagl').hidden=tcl;
   $('#tagsortbtn').classList.toggle('act',(prefs.tagSort||'use')!=='use');$('#tagsortbtn').title='標籤排序：'+TSORT.find(x=>x[0]===(prefs.tagSort||'use'))[1];
   $('#tagl').innerHTML=tc.map(([t,c])=>`<div role="button" tabindex="0" class="tg${view.mode==='tag'&&view.tag===t?' on':''}" ${tsm?`data-tname="${esc(t)}"`:`data-tag="${esc(t)}"`}><span class="dot" style="background:${tagColor(t)}"></span>${esc(t)}<span class="ct">${c}</span>${tsm?`<span class="hd" data-tdrag="${esc(t)}" role="button" aria-label="拖曳排序 ${esc(t)}">${GRIP}</span>`:''}</div>`).join('')||'<p class="hint">在頁面標題下方加上標籤，這裡就會列出。</p>';
-  $('#mode').innerHTML=mode==='od'&&authBad?`OneDrive 登入已過期，筆記先存在這台裝置。<div class="mrow2"><button class="btn sm pri" data-act="login">重新登入</button></div>`:mode==='od'?`筆記同步到 ${esc(acct&&acct.username||'你')} 的 OneDrive（應用程式／我的筆記本）。<div class="mrow2"><button class="btn sm" data-act="syncnow">立即同步</button><button class="btn sm" data-act="logout">登出</button></div>`:`筆記目前只存在這台裝置。<div class="mrow2"><button class="btn sm pri" data-act="login">登入 OneDrive 同步</button></div>`;iqStat();
+  $('#mode').innerHTML=mode==='od'&&authBad?`OneDrive 登入已過期，筆記先存在這台裝置。<div class="mrow2"><button class="btn sm pri" data-act="login">重新登入</button></div>`:mode==='od'?`筆記同步到 ${esc(acct&&acct.username||'你')} 的 OneDrive（應用程式／我的筆記本）。<div class="mrow2"><button class="btn sm" data-act="syncnow">立即同步</button><button class="btn sm" data-act="imgdiag">圖片檢查</button><button class="btn sm" data-act="logout">登出</button></div>`:`筆記目前只存在這台裝置。<div class="mrow2"><button class="btn sm pri" data-act="login">登入 OneDrive 同步</button></div>`;iqStat();
   $('#taglist').innerHTML=tc.map(([t])=>`<option value="${esc(t)}">`).join('');
 }
 function renderTabs(){
@@ -700,12 +700,29 @@ async function blob2d(blob){const a=new Uint8Array(await blob.slice(0,12).arrayB
 let iqRun=0;const IB={};
 function iqStat(){const el=$('#iqst');if(!el)return;const n=mode==='od'?Object.values(IQ).filter(v=>v==='put').length:0;el.hidden=!n;el.textContent=n?`還有 ${n} 張圖片正在上傳到 OneDrive，上傳完成前請先不要關閉這個頁面。`:''}
 document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closest('#body img.imiss');if(!im)return;const id=im.dataset.img;delete IMISS[id];im.classList.remove('imiss');toast('重新讀取圖片…');imgCheck(true);hydrate($('#body'))},true);
+const APPV='2026-12-22b';
+async function imgDiag(){
+  saveNow();dialog('圖片同步檢查','<p id="dgo">檢查中…</p>',[['關閉']]);const out=$('#dgo'),L=[];const say=t=>{L.push(t);if(out.isConnected)out.innerHTML=L.join('<br>')};
+  const ua=navigator.userAgent,dev=/iPhone|iPad/.test(ua)?'iPhone/iPad':/Android/.test(ua)?'Android':'電腦';
+  say(`版本 ${APPV}・${dev}${matchMedia('(display-mode: standalone)').matches||navigator.standalone?'（主畫面 App）':'（瀏覽器）'}・${mode==='od'?'已登入 OneDrive':'未登入'}`);
+  const refs=[...new Set(list('page').flatMap(p=>refsOf(p.html)))];let loc=0;const miss=[];
+  for(const id of refs){const d=imgData(id)||await idbGet(id).catch(()=>'');if(typeof d==='string'&&IMGRE.test(d))loc++;else miss.push(id)}
+  say(`頁面用到的圖片：${refs.length} 張`);say(`這台裝置已有：${loc} 張`);say(`等待上傳：${Object.values(IQ).filter(v=>v==='put').length} 張`);
+  if(mode!=='od')return;
+  let have=null;try{have=new Set();let url=`${AR}:/img:/children?$select=name&$top=200`;while(url){const r=await gfetch(url);if(r.status===404)break;if(!r.ok){say(`OneDrive 圖片清單讀取失敗：HTTP ${r.status}`);have=null;break}const j=await r.json();(j.value||[]).forEach(f=>have.add(String(f.name).replace(/\.bin$/,'')));url=j['@odata.nextLink']||''}}catch(e){say('OneDrive 圖片清單讀取失敗：'+(e.message||e));have=null}
+  if(have){say(`OneDrive 上有：${refs.filter(id=>have.has(id)).length} 張`);
+    const up=refs.filter(id=>!have.has(id)&&!miss.includes(id)).length,lost=refs.filter(id=>!have.has(id)&&miss.includes(id)).length;
+    if(up)say(`<b>這台有、OneDrive 沒有：${up} 張</b>（會自動補傳）`);if(lost)say(`<b>這台沒有、OneDrive 也沒有：${lost} 張</b>（要在當初匯入的裝置上打開才能補傳）`);
+    if(up){imgChecked=0;const n=await imgCheck(true);if(n)say(`已開始補傳 ${n} 張`)}}
+  const t=miss.find(id=>!have||have.has(id));
+  if(t){say('試著下載一張這台缺少的圖片…');try{const g=await gdown(`${AR}:/img/${t}.bin`);if(!g)say('結果：OneDrive 找不到這張（404）');else{const bl=await g.res.blob();say(`下載到 ${bl.size} bytes，格式 ${sniff(new Uint8Array(await bl.slice(0,12).arrayBuffer()))||'無法辨識'}`);const v=await blob2d(bl);if(!v)say('結果：轉成圖片失敗');else{IC[t]=v;await idbPut(t,v).then(()=>say('結果：成功，已存到這台裝置')).catch(e=>say('結果：下載成功，但存到這台裝置失敗：'+(e&&e.name||e)));delete IMISS[t];rehydrate()}}}catch(e){say('結果：失敗 '+(e.message||e))}}
+}
 /* 每次開啟時檢查一次：這台裝置有、但 OneDrive 上沒有的圖片，補傳上去 */
 let imgChecked=0;
 async function imgCheck(force){
   if(mode!=='od'||(!force&&Date.now()-imgChecked<10*60e3))return;imgChecked=Date.now();
   const refs=new Set();list('page').forEach(p=>refsOf(p.html).forEach(r=>refs.add(r)));if(!refs.size)return 0;
-  const have=new Set();let url=`${AR}:/img:/children?$select=name&$top=999`;
+  const have=new Set();let url=`${AR}:/img:/children?$select=name&$top=200`;
   try{while(url){const r=await gfetch(url);if(r.status===404)break;if(!r.ok)return;const j=await r.json();(j.value||[]).forEach(f=>have.add(String(f.name).replace(/\.bin$/,'')));url=j['@odata.nextLink']||''}}catch(e){return}
   let n=0;for(const id of refs){if(have.has(id)||IQ[id])continue;const d=imgData(id)||await idbGet(id);if(typeof d==='string'&&IMGRE.test(d)){IQ[id]='put';n++}}
   if(n){saveIQ();runIQ()}return n}
@@ -1162,7 +1179,7 @@ document.addEventListener('click',e=>{
   if(d.rmtag!==undefined){const p=S[ui.page];if(p){upd(p,{tags:(p.tags||[]).filter(x=>x!==d.rmtag)});renderTags();renderNav();renderList()}return}
   if(d.act==='psort'){psortMenu(t);return}
   if(d.act==='flyclose'){flySec=null;renderFly();renderNav();return}
-  if(d.act){({newnb:newNb,newsec:newSec,newpage:newPage,sample,import:()=>$('#file').click(),exitview:()=>{view.mode='sec';$('#q').value='';render();pane('list')},selmode:()=>{saveNow();sel=new Set();selCtx=view.mode+'|'+ui.sec+'|'+view.tag+'|'+view.q;renderList()},seldone:()=>{sel=null;renderList()},selall:selAll,selcopy:()=>selTo(true),selmove:()=>selTo(false),seldel:selDel,login,logout,syncnow:()=>{if(mode==='od'){saveNow();pull(true)}},uplocal:()=>{const its=localOnly;localOnly=[];its.forEach(i=>put(norm(i)||i));try{localStorage.removeItem('mynb.local')}catch(e){}render(true);toast(`已放進帳號：${its.length} 筆`)}})[d.act]?.();return}
+  if(d.act){({newnb:newNb,newsec:newSec,newpage:newPage,sample,import:()=>$('#file').click(),exitview:()=>{view.mode='sec';$('#q').value='';render();pane('list')},selmode:()=>{saveNow();sel=new Set();selCtx=view.mode+'|'+ui.sec+'|'+view.tag+'|'+view.q;renderList()},seldone:()=>{sel=null;renderList()},selall:selAll,selcopy:()=>selTo(true),selmove:()=>selTo(false),seldel:selDel,login,logout,imgdiag:imgDiag,syncnow:()=>{if(mode==='od'){saveNow();pull(true)}},uplocal:()=>{const its=localOnly;localOnly=[];its.forEach(i=>put(norm(i)||i));try{localStorage.removeItem('mynb.local')}catch(e){}render(true);toast(`已放進帳號：${its.length} 筆`)}})[d.act]?.();return}
   if(d.nb){view.mode='sec';$('#q').value='';if(ui.nb!==d.nb){ui.nb=d.nb;ui.sec=null;ui.page=null}render();pane('list');return}
   if(d.sec){const s=S[d.sec];if(!s)return;view.mode='sec';$('#q').value='';ui.nb=s.nb;ui.sec=s.id;ui.page=null;
     if(isMob()&&t.closest('#nav')&&$('#app').classList.contains('navopen')){flySec=flySec===s.id?null:s.id;render();return}
