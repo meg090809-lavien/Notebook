@@ -171,6 +171,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .mkl button{display:flex;align-items:center;gap:8px;min-height:40px;border:0;background:none;border-radius:6px;padding:0 8px;text-align:left;color:var(--ink)}
 .mkl button:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
 .mkl .ntag{font-size:14px}
+.mrm{border:1px solid var(--line);background:none;border-radius:8px;min-height:32px;padding:0 10px;font:inherit;font-size:13px;color:var(--mute);white-space:nowrap;flex:none;cursor:pointer}.mrm:hover{color:#c0392b;border-color:#c0392b}
 .mkl hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
 #pop.narrow{width:auto;min-width:200px;padding:6px}
 .mrow{display:flex;gap:8px;align-items:center;margin:6px 0}
@@ -784,11 +785,20 @@ function themeDlg(){
   $('#thl').onclick=e=>{const b=e.target.closest('[data-th]');if(!b)return;const [,n,a]=THEMES[+b.dataset.th];put({...prefs,theme:{nav:n,acc:a}});applyTheme();draw()};
   draw();
 }
+function markUse(){saveNow();const u={};list('page').forEach(p=>{const h=p.html||'';if(!h.includes('ntag'))return;const seen=new Set();
+  for(const m of h.matchAll(/<span[^>]*class="ntag"[^>]*>([^<]*)<\/span>/g)){const id=(m[0].match(/data-t="([^"]*)"/)||[])[1];if(!id)continue;const o=u[id]||(u[id]={n:0,name:m[1]});if(!seen.has(id)){seen.add(id);o.n++}}});return u}
+function removeMark(id,name,after){saveNow();const old=[];
+  list('page').forEach(p=>{if(!(p.html||'').includes(`data-t="${id}"`))return;const d=new DOMParser().parseFromString(p.html,'text/html');let ch=false;
+    d.body.querySelectorAll('.ntag').forEach(x=>{if(x.dataset.t!==id)return;const nx=x.nextSibling;if(nx&&nx.nodeType===3&&/^[\u00a0 ]/.test(nx.data))nx.data=nx.data.slice(1);x.remove();ch=true});
+    if(ch){old.push(p);const h=d.body.innerHTML;put({...p,html:h,text:textOf(h).slice(0,20000)})}});
+  render(true);after&&after();toast(old.length?`已從 ${old.length} 頁移除「${name}」`:`沒有頁面用到「${name}」`,old.length?'復原':'',()=>{old.forEach(p=>put({...p}));render(true);after&&after()})}
 function markDlg(){
-  let ms=marks().map(m=>({...m,old:m.name})),open=-1;
-  const draw=()=>{const b=$('#mklist');b.innerHTML=ms.map((m,i)=>{const k=mkCol(m.c);return `<div class="mrow"><button type="button" class="mdot" data-col="${i}" aria-label="變更「${esc(m.name)}」的顏色" style="background:${k.bg}"><span style="color:${k.fg}">Aa</span></button><input data-nm="${i}" value="${esc(m.name)}" maxlength="12" placeholder="標記名稱" autocomplete="off"><button type="button" class="ib" data-del="${i}" aria-label="刪除「${esc(m.name)}」" title="刪除" style="color:var(--mute)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>${open===i?`<div class="mpal">${palHTML(m.c)}</div>`:''}`}).join('')||'<p class="hint">沒有標記。</p>';
+  let ms=marks().map(m=>({...m,old:m.name})),open=-1,use=markUse();
+  const draw=()=>{const b=$('#mklist');b.innerHTML=ms.map((m,i)=>{const k=mkCol(m.c);return `<div class="mrow"><button type="button" class="mdot" data-col="${i}" aria-label="變更「${esc(m.name)}」的顏色" style="background:${k.bg}"><span style="color:${k.fg}">Aa</span></button><input data-nm="${i}" value="${esc(m.name)}" maxlength="12" placeholder="標記名稱" autocomplete="off">${use[m.id]?`<button type="button" class="mrm" data-rm="${esc(m.id)}" title="從所有頁面移除這個標記">${use[m.id].n} 頁・移除</button>`:''}<button type="button" class="ib" data-del="${i}" aria-label="刪除「${esc(m.name)}」" title="刪除" style="color:var(--mute)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>${open===i?`<div class="mpal">${palHTML(m.c)}</div>`:''}`}).join('')||'<p class="hint">沒有標記。</p>';
+    const orph=Object.entries(use).filter(([id])=>!ms.some(m=>m.id===id));
+    if(orph.length)b.innerHTML+=`<p class="hint" style="margin:12px 0 4px">下面這些標記已不在清單裡，但頁面中還有：</p>`+orph.map(([id,u])=>`<div class="mrow"><span class="ntag" data-t="${esc(id)}" style="margin:0 6px">${esc(u.name||'（未命名）')}</span><span style="flex:1"></span><button type="button" class="mrm" data-rm="${esc(id)}" title="從所有頁面移除這個標記">${u.n} 頁・移除</button></div>`).join('');
     const pl=b.querySelector('.mpal');if(pl)bindPal(pl,c=>{if(c){ms[open].c=c;open=-1;draw()}})};
-  dialog('自訂標記',`<p class="hint" style="margin:6px 0 4px">改名稱或顏色後，已經插入頁面裡的同一個標記也會一起更新。</p><div id="mklist"></div><div class="row" style="justify-content:flex-start;margin-top:8px"><button type="button" class="btn sm" id="mkadd">${PLUS}新增標記</button><button type="button" class="btn sm" id="mkreset">恢復預設</button></div>`,
+  dialog('自訂標記',`<p class="hint" style="margin:6px 0 4px">改名稱或顏色後，已經插入頁面裡的同一個標記也會一起更新。按「移除」可以把某個標記從所有頁面拿掉（文字會保留）。</p><div id="mklist"></div><div class="row" style="justify-content:flex-start;margin-top:8px"><button type="button" class="btn sm" id="mkadd">${PLUS}新增標記</button><button type="button" class="btn sm" id="mkreset">恢復預設</button></div>`,
     [['取消'],['儲存','pri',()=>{
       const clean_=ms.map(m=>({id:m.id,name:m.name.trim().slice(0,12),c:m.c,old:m.old})).filter(m=>m.name);
       put({...prefs,marks:clean_.map(({id,name,c})=>({id,name,c}))});applyMarks();
@@ -797,7 +807,8 @@ function markDlg(){
       render(true);toast(n?`已儲存標記，並更新 ${n} 頁裡的名稱`:'已儲存標記');}]]);
   const b=$('#mklist');
   b.addEventListener('input',e=>{const i=e.target.dataset.nm;if(i!==undefined)ms[+i].name=e.target.value});
-  b.addEventListener('click',e=>{const c=e.target.closest('[data-col]'),d=e.target.closest('[data-del]');
+  b.addEventListener('click',e=>{const c=e.target.closest('[data-col]'),d=e.target.closest('[data-del]'),rm=e.target.closest('[data-rm]');
+    if(rm){const id=rm.dataset.rm,m=ms.find(x=>x.id===id);removeMark(id,m?.name||use[id]?.name||'標記',()=>{if($('#mklist')){use=markUse();draw()}});return}
     if(c){open=open===+c.dataset.col?-1:+c.dataset.col;draw()}else if(d){ms.splice(+d.dataset.del,1);open=-1;draw()}});
   $('#mkadd').onclick=()=>{if(ms.length>=20){toast('最多 20 個標記');return}ms.push({id:nid('m'),name:'',c:COLORS[ms.length%COLORS.length]});open=-1;draw();const ins_=b.querySelectorAll('[data-nm]');ins_[ins_.length-1].focus()};
   $('#mkreset').onclick=()=>{ms=DEF_MARKS.map(m=>({...m,old:(marks().find(x=>x.id===m.id)||{}).name}));open=-1;draw()};
