@@ -703,7 +703,7 @@ async function blob2d(blob){const a=new Uint8Array(await blob.slice(0,12).arrayB
 let iqRun=0;const IB={};
 function iqStat(){const el=$('#iqst');if(!el)return;const n=mode==='od'?Object.values(IQ).filter(v=>v==='put').length:0;el.hidden=!n;el.textContent=n?`還有 ${n} 張圖片正在上傳到 OneDrive，上傳完成前請先不要關閉這個頁面。`:''}
 document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closest('#body img.imiss');if(!im)return;const id=im.dataset.img;delete IMISS[id];delete ITRY[id];im.classList.remove('imiss');toast('重新讀取圖片…');imgCheck(true);hydrate($('#body'))},true);
-const APPV='2026-12-22e';
+const APPV='2026-12-23a';
 async function imgDiag(){
   saveNow();dialog('圖片同步檢查','<p id="dgo">檢查中…</p>',[['關閉']]);const out=$('#dgo'),L=[];const say=t=>{L.push(t);if(out.isConnected)out.innerHTML=L.join('<br>')};
   const ua=navigator.userAgent,dev=/iPhone|iPad/.test(ua)?'iPhone/iPad':/Android/.test(ua)?'Android':'電腦';
@@ -1256,14 +1256,16 @@ addEventListener('click',e=>{if(noClick&&Date.now()-noClick<300){noClick=0;e.sto
 addEventListener('contextmenu',e=>{if(lp)e.preventDefault()});
 addEventListener('scroll',()=>{if(lp&&!lp.on)lpCancel()},true);
 /* 手機：往右滑回上一層（頁面→頁面清單→筆記本抽屜），往左滑關抽屜 */
-let swg=null;const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+let swg=null;const standalone=matchMedia('(display-mode: standalone)').matches||!!navigator.standalone;
 function hScroll(el){for(;el&&el!==document.body;el=el.parentElement){if(el.scrollWidth>el.clientWidth+2&&/(auto|scroll)/.test(getComputedStyle(el).overflowX))return true}return false}
 addEventListener('touchstart',e=>{
   swg=null;if(!isMob()||e.touches.length!==1||lp||drag||sortMode||$('#dlg')?.open)return;
   const t=e.touches[0],a=$('#app'),open=a.classList.contains('navopen'),tg=e.target;
-  if(!standalone&&t.clientX<20)return;/* 瀏覽器自己的邊緣返回手勢，交給 popstate 處理 */
+  const edge=t.clientX<28;
+  if(edge&&!standalone&&/iPhone|iPad|iPod/.test(navigator.userAgent))return;/* iPhone 的 Safari：螢幕邊緣是瀏覽器自己的「上一頁」手勢 */
   let mode=null;
   if(open){if(tg.closest('#nav,#scrim,#fly'))mode='close'}
+  else if(edge&&!tg.closest('#menubtn')){swg={mode:'list',x:t.clientX,y:t.clientY,t:Date.now(),on:false,dx:0};return}/* 從左邊緣往右滑：不管在哪一層都拉出抽屜 */
   else if(a.dataset.pane==='edit'&&tg.closest('#ed')&&ui.page&&S[ui.page]&&!(view.mode==='sec'&&!ui.sec))mode='edit';
   else if(a.dataset.pane==='list'&&tg.closest('#list,#tabs'))mode='list';
   if(!mode||tg.closest('input,select,textarea,#tb,.pop')||(mode!=='close'&&hScroll(tg)))return;
