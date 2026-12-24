@@ -603,7 +603,7 @@ function renderList(){
   let ps,head;
   if(view.mode==='sec'){ps=ui.sec?sortPg(pagesOf(ui.sec)):[];head=S[ui.sec]?.name||''}
   else if(view.mode==='tag'){ps=sortPg(list('page').filter(p=>(p.tags||[]).includes(view.tag)),byUpd);head=`${ps.length} 頁`}
-  else{const k=view.q.toLowerCase();ps=sortPg(list('page').filter(p=>((p.title||'')+' '+(p.sub||'')+' '+(p.text||'')+' '+(p.tags||[]).join(' ')).toLowerCase().includes(k)),byUpd);head=`找到 ${ps.length} 頁`}
+  else{const k=view.q.toLowerCase();ps=sortPg(list('page').filter(p=>((p.title||'')+' '+(p.sub||'')+' '+(p.text||'')+' '+(p.tags||[]).join(' ')+' '+(p.place||'')+(hasAmt(p)?' '+p.amount+' '+fmtAmt(p.amount):'')).toLowerCase().includes(k)),byUpd);head=`找到 ${ps.length} 頁`}
   const sn=p=>(p.text||'').replace(/\s+/g,' ').trim().slice(0,90);
   const ctx=view.mode+'|'+ui.sec+'|'+view.tag+'|'+view.q;if(sel&&ctx!==selCtx)sel=null;
   if(sel)[...sel].forEach(id=>{if(!ps.some(p=>p.id===id))sel.delete(id)});
@@ -717,7 +717,7 @@ async function blob2d(blob){const a=new Uint8Array(await blob.slice(0,12).arrayB
 let iqRun=0;const IB={};
 function iqStat(){const el=$('#iqst');if(!el)return;const n=mode==='od'?Object.values(IQ).filter(v=>v==='put').length:0;el.hidden=!n;el.textContent=n?`還有 ${n} 張圖片正在上傳到 OneDrive，上傳完成前請先不要關閉這個頁面。`:''}
 document.addEventListener('click',e=>{const im=e.target.closest&&e.target.closest('#body img.imiss');if(!im)return;const id=im.dataset.img;delete IMISS[id];delete ITRY[id];unMiss(im);toast('重新讀取圖片…');imgCheck(true);hydrate($('#body'))},true);
-const APPV='2026-12-24a';
+const APPV='2026-12-24b';
 async function imgDiag(){
   saveNow();dialog('圖片同步檢查','<p id="dgo">檢查中…</p>',[['關閉']]);const out=$('#dgo'),L=[];const say=t=>{L.push(t);if(out.isConnected)out.innerHTML=L.join('<br>')};
   const ua=navigator.userAgent,dev=/iPhone|iPad/.test(ua)?'iPhone/iPad':/Android/.test(ua)?'Android':'電腦';
@@ -935,18 +935,19 @@ function toMd(html){
       case'ul':case'ol':return'\n'+[...n.children].map((li,i)=>(t==='ol'?(i+1)+'. ':'- ')+w(li).trim()).join('\n')+'\n';case'div':case'p':return c()+'\n';default:return c()}};
   return w(d.body).replace(/\n{3,}/g,'\n\n').trim();
 }
+const factsOf=p=>[p.place?'地點：'+p.place:'',hasAmt(p)?'金額：NT$ '+fmtAmt(p.amount):''].filter(Boolean);
 function expPage(p,kind){
   saveNow();p=S[p.id];const t=p.title||'未命名頁面',tg=(p.tags||[]);
-  if(kind==='md')return saveFile(fileName(t)+'.md',`# ${t}\n\n${p.sub?'*'+p.sub+'*\n\n':''}${tg.length?'標籤：'+tg.map(x=>'#'+x).join(' ')+'\n\n':''}${toMd(p.html)}\n`);
-  if(kind==='txt')return saveFile(fileName(t)+'.txt',t+'\n'+(p.sub?p.sub+'\n':'')+'\n'+textOf(p.html));
+  if(kind==='md')return saveFile(fileName(t)+'.md',`# ${t}\n\n${p.sub?'*'+p.sub+'*\n\n':''}${tg.length?'標籤：'+tg.map(x=>'#'+x).join(' ')+'\n\n':''}${factsOf(p).map(x=>x+'\n\n').join('')}${toMd(p.html)}\n`);
+  if(kind==='txt')return saveFile(fileName(t)+'.txt',t+'\n'+(p.sub?p.sub+'\n':'')+factsOf(p).map(x=>x+'\n').join('')+'\n'+textOf(p.html));
   if(kind==='pdf')return run('PDF',()=>expPdf(p));
   if(kind==='docx')return run('Word',()=>expDocx([p],fileName(t)+'.docx'));
-  ensureImgs(p.html).then(()=>saveFile(fileName(t)+'.html',`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(t)}</title><style>body{max-width:820px;margin:40px auto;padding:0 20px;font-family:${esc(fam(p.font||prefs.font))};font-size:${p.size||prefs.size}px;line-height:1.8}.todo{display:inline-block;width:1em;height:1em;border:2px solid #ee6a4c;border-radius:3px;vertical-align:-.15em}.todo.done{background:#ee6a4c}.ntag{font-size:.8em;padding:0 .5em;border-radius:1em;background:#e9ebef;font-weight:600}${markCSS()}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}</style></head><body><h1>${esc(t)}</h1>${p.sub?`<p style="font-size:1.2em;color:#666">${esc(p.sub)}</p>`:''}${tg.length?`<p>標籤：${tg.map(esc).join('、')}</p>`:''}${clean(withImgs(p.html))}</body></html>`));
+  ensureImgs(p.html).then(()=>saveFile(fileName(t)+'.html',`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(t)}</title><style>body{max-width:820px;margin:40px auto;padding:0 20px;font-family:${esc(fam(p.font||prefs.font))};font-size:${p.size||prefs.size}px;line-height:1.8}.todo{display:inline-block;width:1em;height:1em;border:2px solid #ee6a4c;border-radius:3px;vertical-align:-.15em}.todo.done{background:#ee6a4c}.ntag{font-size:.8em;padding:0 .5em;border-radius:1em;background:#e9ebef;font-weight:600}${markCSS()}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}</style></head><body><h1>${esc(t)}</h1>${p.sub?`<p style="font-size:1.2em;color:#666">${esc(p.sub)}</p>`:''}${tg.length?`<p>標籤：${tg.map(esc).join('、')}</p>`:''}${factsOf(p).map(x=>`<p>${esc(x)}</p>`).join('')}${clean(withImgs(p.html))}</body></html>`));
 }
 async function run(what,fn){try{await fn()}catch(e){console.error(e);status('',false);toast(e&&e.message==='lib'?`${what} 元件載入失敗，請檢查網路後再試`:`${what} 處理失敗：${(e&&e.message)||e}`)}}
 const LIBS={pdf:['jspdf@2.5.1/dist/jspdf.umd.min.js','html2canvas@1.4.1/dist/html2canvas.min.js'],xlsx:['xlsx@0.18.5/dist/xlsx.full.min.js'],mammoth:['mammoth@1.8.0/mammoth.browser.min.js'],pdfjs:['pdfjs-dist@3.11.174/build/pdf.min.js','pdfjs-dist@3.11.174/build/pdf.worker.min.js'],docx:['docx@8.5.0/build/index.umd.js'],msal:['@azure/msal-browser@3.30.0/lib/msal-browser.min.js']},libP={};
 function lib(k){status('載入元件…');return libP[k]||(libP[k]=LIBS[k].reduce((pr,u)=>pr.then(()=>new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/'+u;sc.onload=ok;sc.onerror=()=>{delete libP[k];no(new Error('lib'))};document.head.append(sc)})),Promise.resolve()))}
-const pageHead=p=>`<h1 style="font-size:2em;line-height:1.25;margin:0">${esc(p.title||'未命名頁面')}</h1>${p.sub?`<div style="font-size:1.2em;color:#5f6b7d;margin-top:4px">${esc(p.sub)}</div>`:''}<div style="font-size:13px;color:#5f6b7d;margin:8px 0 18px;padding-bottom:10px;border-bottom:1px solid #ddd">${esc(fmtLong(p.created))}${(p.tags||[]).length?' · '+p.tags.map(esc).join('、'):''}</div>`;
+const pageHead=p=>`<h1 style="font-size:2em;line-height:1.25;margin:0">${esc(p.title||'未命名頁面')}</h1>${p.sub?`<div style="font-size:1.2em;color:#5f6b7d;margin-top:4px">${esc(p.sub)}</div>`:''}<div style="font-size:13px;color:#5f6b7d;margin:8px 0 18px;padding-bottom:10px;border-bottom:1px solid #ddd">${esc(fmtLong(p.created))}${(p.tags||[]).length?' · '+p.tags.map(esc).join('、'):''}${factsOf(p).map(x=>'<br>'+esc(x)).join('')}</div>`;
 async function expPdf(p){
   await lib('pdf');status('製作 PDF…');
   const box=document.createElement('div');box.className='pbody';
@@ -1000,7 +1001,7 @@ async function expDocx(pages,name){
   for(const [i,p] of pages.entries()){
     kids.push(new D.Paragraph({heading:D.HeadingLevel.TITLE,pageBreakBefore:i>0,children:[new D.TextRun(p.title||'未命名頁面')]}));
     if(p.sub)kids.push(new D.Paragraph({children:[new D.TextRun({text:p.sub,size:28,color:'5F6B7D'})]}));
-    kids.push(new D.Paragraph({spacing:{after:240},children:[new D.TextRun({text:fmtLong(p.created)+((p.tags||[]).length?' · '+p.tags.join('、'):''),size:18,color:'5F6B7D'})]}));
+    kids.push(new D.Paragraph({spacing:{after:240},children:[new D.TextRun({text:fmtLong(p.created)+((p.tags||[]).length?' · '+p.tags.join('、'):''),size:18,color:'5F6B7D'}),...factsOf(p).map(x=>new D.TextRun({text:x,break:1,size:18,color:'5F6B7D'}))]}));
     await ensureImgs(p.html);await blocks(new DOMParser().parseFromString(withImgs(p.html),'text/html').body);
   }
   const f0=pages[0]&&(pages[0].font||prefs.font)||prefs.font;
@@ -1011,8 +1012,8 @@ async function expDocx(pages,name){
 }
 async function expXlsx(pages,name){
   await lib('xlsx');status('');
-  const rows=[['筆記本','分區','標題','副標題','標籤','建立時間','更新時間','內容']].concat(pages.map(p=>{const s=S[p.sec],n=s&&S[s.nb];return [n?.name||'',s?.name||'',p.title||'',p.sub||'',(p.tags||[]).join('、'),new Date(p.created||0).toLocaleString('zh-TW'),new Date(p.updated||0).toLocaleString('zh-TW'),(p.text||textOf(p.html)).slice(0,32000)]}));
-  const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:14},{wch:12},{wch:24},{wch:20},{wch:16},{wch:20},{wch:20},{wch:80}];
+  const rows=[['筆記本','分區','標題','副標題','標籤','地點','金額','建立時間','更新時間','內容']].concat(pages.map(p=>{const s=S[p.sec],n=s&&S[s.nb];return [n?.name||'',s?.name||'',p.title||'',p.sub||'',(p.tags||[]).join('、'),p.place||'',hasAmt(p)?p.amount:'',new Date(p.created||0).toLocaleString('zh-TW'),new Date(p.updated||0).toLocaleString('zh-TW'),(p.text||textOf(p.html)).slice(0,32000)]}));
+  const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:14},{wch:12},{wch:24},{wch:20},{wch:16},{wch:20},{wch:12},{wch:20},{wch:20},{wch:80}];
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'頁面清單');
   pages.forEach(p=>{const d=new DOMParser().parseFromString(p.html||'','text/html');[...d.querySelectorAll('table')].forEach((t,i)=>{if(wb.SheetNames.length>=200)return;let nm=((p.title||'頁面').replace(/[\\/?*\[\]:]/g,' ').slice(0,24)+(i?' '+(i+1):'')).trim()||'表格';let k=2;while(wb.SheetNames.includes(nm))nm=nm.slice(0,26)+' '+k++;XLSX.utils.book_append_sheet(wb,XLSX.utils.table_to_sheet(t),nm)})});
   await saveFile(name,new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})]));
